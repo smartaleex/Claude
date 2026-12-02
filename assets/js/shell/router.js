@@ -22,6 +22,7 @@ export const currentApp = () => current;
 export async function navigate(route, opts = {}){
   const [appId] = route.split('/');
   current = appId;
+  document.documentElement.dataset.app = appId;   // a skin can colour each tool (Afterglow's chapters)
   if (!opts.keepScroll) scrollToTop();
 
   if (screens[appId]){

@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 /* Every screen, in every look, light and dark: no script errors, no sideways
    overflow, and no text that is hard to read against its own background.
    Set SHOTS=1 to also save a screenshot of each into tests/out/. */
-const skins = (process.env.SKINS || 'paper,instrument,poster,lichen').split(',');
+const skins = (process.env.SKINS || 'paper,instrument,poster,lichen,afterglow').split(',');
 const modes = (process.env.MODES || 'light,dark').split(',');
 const shot = !!process.env.SHOTS;
 if (shot) mkdirSync(OUT, { recursive:true });

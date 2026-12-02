@@ -208,11 +208,19 @@ cause of the stranded bar).
 
 ## Look and feel
 
-`tools/skins.py` is the single source of truth for four skins (Paper,
-Instrument, Poster, Lichen), each in light and dark. It writes
+`tools/skins.py` is the single source of truth for five skins (Paper,
+Instrument, Poster, Lichen, Afterglow), each in light and dark. It writes
 `assets/css/skins.css` and fails if a text colour drops below WCAG AA
 contrast. `app.css` only reads tokens. The skin is chosen with
 `data-skin` and the theme with `data-theme` on `<html>`.
+
+The router also sets `data-app` on `<html>`, so a skin can give each tool its
+own ink. Afterglow does (its `chapters`): HQ periwinkle, Day and Money lime,
+Food and People salmon, Training and Cryptic aqua, Nicotine and Spanish pink.
+A skin can also set, per mode, free variables (`vars`: grain, wash, hero glow)
+and the optional hooks `ink-display` (headline colour), `eyebrow-fg`,
+`hero-num-fg`, `st-label` (label width), `tb-blur` (glass tab bar) and
+`wash-anim` (slow background drift, off under reduced motion).
 
 To change a colour: edit `tools/skins.py`, run `npm run skins`, commit both.
 

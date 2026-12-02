@@ -23,7 +23,7 @@
     var r = document.documentElement;
     var t = localStorage.getItem('alexhq:theme'), k = localStorage.getItem('alexhq:skin');
     if (t) r.dataset.theme = t;
-    if (k && /^(paper|instrument|poster|lichen)$/.test(k)) r.dataset.skin = k;
+    if (k && /^(paper|instrument|poster|lichen|afterglow)$/.test(k)) r.dataset.skin = k;
   }catch(e){}
 })();
 </script>

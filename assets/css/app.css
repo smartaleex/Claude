@@ -27,9 +27,17 @@ body::before{
   background-image:var(--grain, none); background-size:160px 160px;
 }
 body::after{
-  content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
+  content:""; position:fixed; inset:-8%; z-index:-1; pointer-events:none;
   background:var(--wash, none);
+  animation:var(--wash-anim, none);
 }
+/* A skin's glow can drift, slowly: transform only, so it stays on the GPU. */
+@keyframes aura-drift{
+  0%{ transform:translate3d(0,0,0) scale(1); }
+  50%{ transform:translate3d(-3%,2%,0) scale(1.05); }
+  100%{ transform:translate3d(2%,-2%,0) scale(1.02); }
+}
+@media (prefers-reduced-motion:reduce){ body::after{ animation:none; } }
 
 /* Headlines: one rule, so a skin changes them everywhere at once. */
 .disp, .page-h1, .card-title, .sheet h2, .hero-num, .hero-side, .stat .v, .meter-val,
@@ -68,11 +76,16 @@ canvas{ display:block; }
 .eyebrow, .sec, .label, .stat .l, .meter-lab, .tm-label{
   font-family:var(--f-label); font-size:var(--fs-label); letter-spacing:var(--ls-label);
   text-transform:var(--tt-label); font-weight:var(--w-label); color:var(--muted);
+  font-stretch:var(--st-label, 100%);
 }
+/* Page and section labels can take the skin's ink (Afterglow sets them in the tool's colour). */
+.eyebrow, .sec{ color:var(--eyebrow-fg, var(--muted)); }
 
 /* ---------- page header ---------- */
 .eyebrow{ display:block; }
 .page-h1{ font-size:var(--fs-h1); margin:4px 0 0; line-height:var(--lh-display); }
+/* Headline ink: the body ink in most skins, the tool's colour in Afterglow. */
+.page-h1, .disp, .sheet h2, .stat .v{ color:var(--ink-display, var(--ink)); }
 .page-sub{ color:var(--muted); font-size:14.5px; margin-top:6px; }
 
 /* ---------- cards ---------- */
@@ -104,8 +117,8 @@ canvas{ display:block; }
   background:var(--hero-bg); border:var(--hero-bd, none);
 }
 .hero::before{
-  content:""; position:absolute; inset:0; pointer-events:none;
-  background:var(--hero-deco, none);
+  content:""; position:absolute; inset:var(--hero-deco-inset, 0px); pointer-events:none;
+  background:var(--hero-deco, none); filter:var(--hero-deco-filter, none);
 }
 .hero > *{ position:relative; }
 .hero-num{ font-family:var(--f-num); font-size:var(--fs-hero); line-height:1; font-variant-numeric:lining-nums tabular-nums; }
@@ -113,6 +126,7 @@ canvas{ display:block; }
 .hero-side{ font-family:var(--f-num); font-size:calc(var(--fs-hero) * .62); text-align:right; line-height:1; font-variant-numeric:lining-nums tabular-nums; }
 .hero .eyebrow, .hero .tiny, .hero .hero-cap{ color:inherit; }
 .hero .eyebrow{ opacity:.78; }
+.hero .hero-num, .hero .hero-side{ color:var(--hero-num-fg, currentColor); }
 
 /* Progress: a plain bar, drawn in whatever colour the text is. */
 .bar{
@@ -305,6 +319,7 @@ canvas{ display:block; }
   display:flex; gap:2px; height:var(--tabbar-h);
   padding:0 0; border-radius:var(--tb-r);
   background:var(--tb-in-bg); border:var(--tb-in-bd); box-shadow:var(--tb-sh);
+  -webkit-backdrop-filter:var(--tb-blur, none); backdrop-filter:var(--tb-blur, none);
 }
 .tabbar[style*="none"]{ display:none; }
 .tab{

@@ -7,7 +7,7 @@
    Bump CACHE on every deploy or phones keep serving the old build.
    ============================================================ */
 
-const CACHE = 'alexhq-v45';
+const CACHE = 'alexhq-v46';
 
 const SHELL = [
   './assets/css/fonts.css',

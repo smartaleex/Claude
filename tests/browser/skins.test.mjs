@@ -5,8 +5,8 @@ await p.goto(URL,{waitUntil:'domcontentloaded'}); await p.waitForTimeout(1000);
 ok(await p.evaluate(()=>document.documentElement.dataset.skin)==='paper','defaults to Paper');
 ok(await p.evaluate(()=>getComputedStyle(document.body).fontFamily.includes('Public Sans')),'Paper body font is Public Sans');
 await p.click('[data-act="settings"]'); await p.waitForTimeout(500);
-ok((await p.$$('.sheet.on .skin-opt')).length===4,'four looks offered with live previews');
-for (const sk of ['instrument','poster','lichen','paper']){
+ok((await p.$$('.sheet.on .skin-opt')).length===5,'five looks offered with live previews');
+for (const sk of ['instrument','poster','lichen','afterglow','paper']){
   await p.click(`.sheet.on [data-act="skin"][data-v="${sk}"]`); await p.waitForTimeout(500);
   const st = await p.evaluate(()=>({skin:document.documentElement.dataset.skin, saved:localStorage.getItem('alexhq:skin'), bg:getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(), meta:document.querySelector('meta[name="theme-color"]').content, disp:getComputedStyle(document.querySelector('.disp, .page-h1')||document.body).fontFamily.split(',')[0]}));
   ok(st.skin===sk && st.saved===sk,`${sk}: applied and saved`);
@@ -19,6 +19,21 @@ await p.click('.sheet.on [data-act="theme"][data-v="dark"]'); await p.waitForTim
 ok(await p.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--bg').trim())==='#101612','Lichen dark applies');
 await p.reload({waitUntil:'domcontentloaded'}); await p.waitForTimeout(900);
 ok(await p.evaluate(()=>document.documentElement.dataset.skin+'/'+document.documentElement.dataset.theme)==='lichen/dark','skin and theme survive a reload');
+// Afterglow: dark first, one ink per tool, wide heavy headlines
+await p.evaluate(()=>{ localStorage.setItem('alexhq:skin','afterglow'); localStorage.setItem('alexhq:theme','auto'); });
+await p.reload({waitUntil:'domcontentloaded'}); await p.waitForTimeout(900);
+const look = () => p.evaluate(()=>{ const r=getComputedStyle(document.documentElement), h=document.querySelector('.page-h1, .disp');
+  return { bg:r.getPropertyValue('--bg').trim(), acc:r.getPropertyValue('--accent-1').trim(), h:h && getComputedStyle(h).color, st:h && getComputedStyle(h).fontStretch }; });
+let lk = await look();
+ok(lk.bg==='#1C1C1C' && lk.acc==='#A1A2F5','Afterglow auto is dark, periwinkle on HQ: '+lk.bg+' '+lk.acc);
+ok(lk.st==='125%' && lk.h==='rgb(161, 162, 245)','headline set wide, in the ink: '+lk.st+' '+lk.h);
+for (const [app, ink] of [['fuel','#F7948B'],['day','#CDED74'],['forge','#8ED6EE'],['clear','#F09AC8']]){
+  await p.evaluate(a=>window.navigate(a), app); await p.waitForTimeout(400);
+  ok((await look()).acc===ink, `${app} takes its own ink (${ink})`);
+}
+await p.evaluate(()=>{ document.documentElement.dataset.theme='light'; }); await p.waitForTimeout(100);
+ok((await look()).acc==='#A3336C','light mode uses the darker version of the ink');
+await p.evaluate(()=>{ document.documentElement.dataset.theme='auto'; });
 // no hard-coded purples left in the computed UI
 await p.evaluate(()=>window.navigate('forge')); await p.waitForTimeout(500);
 const old = await p.evaluate(()=>{ const bad=['rgb(88, 80, 236)','rgb(91, 108, 246)','rgb(139, 92, 246)','rgb(79, 70, 229)']; let n=0; document.querySelectorAll('#view *').forEach(e=>{const cs=getComputedStyle(e); [cs.color,cs.backgroundColor,cs.borderTopColor].forEach(c=>{ if(bad.includes(c)) n++; }); }); return n; });

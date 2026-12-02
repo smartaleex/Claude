@@ -242,6 +242,96 @@ SKINS = {
       'av-s': '30%', 'av-l': '40%',
     },
   ),
+  # ---- AFTERGLOW --------------------------------------------------------
+  # A year-in-review story screen. Near-black ground under film grain, colour
+  # only as blurred iridescent light at the edges, type set wide and heavy in
+  # one pastel ink per chapter: each tool owns a colour (periwinkle, lime,
+  # salmon, aqua, pink), the way each story screen does. Pills, no rules,
+  # no shadows, glow instead of elevation. Dark first; the light mode is the
+  # same poster printed on lilac-grey paper.
+  #   Sampled: ground #1F1F1F (grain included), inks periwinkle #A1A2F5,
+  #   salmon #F7948B, lime #CDED74; auras violet #9A87EA, coral #E15D66,
+  #   aqua #6CD6E2, lime #B8D56A, deep violet #5B3FD9.
+  'afterglow': dict(
+    name='Afterglow', blurb='Near-black with film grain, iridescent glow at the edges. Wide heavy type, one pastel ink per tool.',
+    auto='dark',
+    light=dict(
+      bg='#EEECF4', bg_sunk='#E3E0EC', surface='#FBFAFE', surface_2='#EAE7F2',
+      line='#D5D1E2', line_soft='#E3E0EC',
+      ink='#18171F', ink_2='#3A3847', muted='#5A5768', faint='#7E7B8E',
+      accent='#4D47CC', accent_2='#4A6A0B', on_accent='#FFFFFF',
+      good='#3B6A0A', warn='#8A5300', bad='#B42A22',
+      hues=['#4D47CC', '#B2392F', '#4A6A0B', '#0F6A84', '#A3336C'],
+      hero_bg='#F7F5FC', now_bg='#EEEBF6', tile_bg='#EAE7F2',
+      vars={
+        'grain': "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .10 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")",
+        'wash': 'radial-gradient(120% 50% at 50% 106%, rgb(91 63 217 / .16), transparent 70%), radial-gradient(70% 34% at 100% -4%, rgb(225 93 102 / .10), transparent 70%), radial-gradient(60% 30% at 0% -4%, rgb(108 214 226 / .10), transparent 70%)',
+        'hero-deco': 'radial-gradient(74% 104% at 100% 100%, color-mix(in srgb, var(--accent-1) 36%, transparent), color-mix(in srgb, var(--accent-1) 15%, transparent) 40%, transparent 74%), radial-gradient(90% 124% at 100% 100%, transparent 56%, rgb(108 214 226 / .26) 61%, rgb(184 213 106 / .20) 67%, transparent 77%), radial-gradient(48% 70% at 0% 0%, rgb(91 63 217 / .14), transparent 72%)',
+      },
+    ),
+    dark=dict(
+      bg='#1C1C1C', bg_sunk='#141414', surface='#252525', surface_2='#2E2E2E',
+      line='#363636', line_soft='#2C2C2C',
+      ink='#F3F2F8', ink_2='#CFCDDC', muted='#A4A2B4', faint='#858396',
+      accent='#A1A2F5', accent_2='#CDED74', on_accent='#121212',
+      good='#CDED74', warn='#F6C46A', bad='#FF7A70',
+      hues=['#A1A2F5', '#F7948B', '#CDED74', '#8ED6EE', '#F09AC8'],
+      hero_bg='#141414', now_bg='#2A2A2A', tile_bg='#2E2E2E',
+      vars={
+        'grain': "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .14 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")",
+        'wash': 'radial-gradient(120% 50% at 50% 106%, rgb(91 63 217 / .38), transparent 70%), radial-gradient(70% 34% at 100% -4%, rgb(225 93 102 / .16), transparent 70%), radial-gradient(60% 30% at 0% -4%, rgb(108 214 226 / .11), transparent 70%)',
+        'hero-deco': 'radial-gradient(74% 104% at 100% 100%, color-mix(in srgb, var(--accent-1) 88%, transparent), color-mix(in srgb, var(--accent-1) 42%, transparent) 40%, transparent 74%), radial-gradient(90% 124% at 100% 100%, transparent 56%, rgb(108 214 226 / .34) 61%, rgb(184 213 106 / .24) 67%, transparent 77%), radial-gradient(48% 70% at 0% 0%, rgb(91 63 217 / .42), transparent 72%)',
+      },
+    ),
+    # One ink per tool, as each story screen has one: (light, dark). Tools not
+    # listed (More, settings) keep the periwinkle above.
+    chapters={
+      'home':    ('#4D47CC', '#A1A2F5'),   # periwinkle: the opener
+      'day':     ('#4A6A0B', '#CDED74'),   # lime
+      'fuel':    ('#B2392F', '#F7948B'),   # salmon
+      'forge':   ('#0F6A84', '#8ED6EE'),   # aqua
+      'clear':   ('#A3336C', '#F09AC8'),   # pink
+      'shout':   ('#B2392F', '#F7948B'),
+      'ledger':  ('#4A6A0B', '#CDED74'),
+      'vale':    ('#A3336C', '#F09AC8'),
+      'cryptic': ('#0F6A84', '#8ED6EE'),
+    },
+    shared={
+      'f-display': "'Archivo','Arial Black','Helvetica Neue',Arial,sans-serif",
+      'f-body': "'Archivo',system-ui,-apple-system,'Segoe UI',sans-serif",
+      'f-mono': "'IBM Plex Mono',ui-monospace,'SF Mono',Menlo,Consolas,monospace",
+      'f-num': 'var(--f-display)', 'w-num': '800', 'st-num': '112%', 'ls-num': '-.03em',
+      'w-display': '800', 'ls-display': '-.028em', 'tt-display': 'none', 'st-display': '125%', 'lh-display': '1.02',
+      'fs-h1': '30px', 'fs-hero': '44px', 'fs-stat': '24px', 'fs-card': '17px',
+      'f-label': 'var(--f-display)', 'fs-label': '12px', 'ls-label': '0', 'tt-label': 'none', 'w-label': '700', 'st-label': '112%',
+      'f-btn': 'var(--f-body)', 'tt-btn': 'none', 'ls-btn': '0', 'w-btn': '700',
+      'ink-display': 'var(--accent-1)', 'eyebrow-fg': 'var(--accent-1)', 'hero-num-fg': 'var(--accent-1)',
+      'hero-deco-filter': 'blur(16px)', 'hero-deco-inset': '-24px',
+      'r-xs': '10px', 'r-sm': '14px', 'r-md': '18px', 'r-lg': '24px', 'r-xl': '30px',
+      'r-ctl': '999px', 'r-bar': '999px', 'r-av': '50%', 'r-round': '999px',
+      'bd': '1px solid var(--line-soft)', 'bd-soft': '1px solid var(--line-soft)', 'bd-strong': '1px solid var(--line)',
+      'sh-card': 'none', 'sh-pop': '0 24px 60px -24px rgba(0,0,0,.75)', 'sh-inset': 'none', 'sh-press': 'none',
+      'clay': '0 0 0 1px var(--line-soft)', 'clay-sm': '0 0 0 1px var(--line-soft)', 'clay-in': 'inset 0 0 0 1px var(--line-soft)',
+      'clay-press': 'inset 0 0 0 1px var(--accent-1)',
+      'focus': '0 0 0 2px var(--bg), 0 0 0 4px var(--accent-1)',
+      'bar-h': '5px', 'meter-h': '8px',
+      'tabbar-h': '60px', 'tb-inset': '14px', 'tb-bottom': '10px', 'tb-r': '999px',
+      'tb-wrap-bg': 'transparent', 'tb-wrap-bd': 'none',
+      'tb-in-bg': 'color-mix(in srgb, var(--surface) 72%, transparent)',
+      'tb-in-bd': '1px solid color-mix(in srgb, var(--ink) 9%, transparent)', 'tb-sh': 'var(--sh-pop)',
+      'tb-blur': 'blur(20px) saturate(1.5)',
+      'seg-on-bg': 'var(--ink)', 'seg-on-fg': 'var(--bg)', 'seg-on-bd': '1px solid var(--ink)',
+      'tab-ind': '0px', 'tab-on-bg': 'var(--accent-tint)', 'tab-on-fg': 'var(--accent-1)', 'tab-on-sh': 'none', 'tab-r': '999px',
+      'icon-w': '1.9', 'icon-cap': 'round', 'icon-join': 'round',
+      'ease-squish': 'cubic-bezier(.3,1.35,.5,1)',
+      'wash-anim': 'aura-drift 40s ease-in-out infinite alternate',
+      'calm-bg': 'var(--surface-2)', 'calm-fg': 'var(--ink)',
+      'sec-rule': 'none', 'hero-bd': 'none', 'now-bd': '1px solid var(--line-soft)',
+      'scrim': 'color-mix(in srgb, #000 55%, transparent)', 'scrim-blur': '10px',
+      'grip-w': '36px', 'grip-h': '4px',
+      'av-s': '38%', 'av-l': '40%',
+    },
+  ),
 }
 
 DEFAULT = 'paper'
@@ -271,12 +361,17 @@ def mix(a, b, pct):          # pct of a over b
 def hx(c):
     return '#%02X%02X%02X' % tuple(c)
 
+HOOKS = {'ink-display': 'var(--ink)', 'eyebrow-fg': 'var(--muted)', 'st-label': '100%',
+         'tb-blur': 'none', 'wash-anim': 'none', 'hero-num-fg': 'currentColor',
+         'hero-deco-filter': 'none', 'hero-deco-inset': '0px'}
+
 def finish():
     """The big blocks (the hero number panel, the Right-now card, the icon tiles) used to be
     solid accent or black. They are now a light wash of the skin's accent over its surface,
     with normal ink on top, so nothing on a screen shouts. A skin can still set any of
     hero_bg / now_bg / tile_bg (and the _fg) itself."""
     for skin in SKINS.values():
+        for k, v in HOOKS.items(): skin['shared'].setdefault(k, v)
         for mode, (hero, now, tile) in (('light', (.09, .12, .15)), ('dark', (.13, .17, .20))):
             p = skin[mode]
             c = {k: rgb(v) for k, v in p.items() if isinstance(v, str) and v.startswith('#')}
@@ -332,6 +427,15 @@ def checks(key, skin):
             raise KeyError(v)
         for fg, bgk in (('hero-fg', 'hero-bg'), ('now-fg', 'now-bg'), ('calm-fg', 'calm-bg'), ('tile-fg', 'tile-bg')):
             pair(f'{fg} on {bgk}', tok(fg), tok(bgk), 3.0 if fg == 'tile-fg' else 4.5)
+        # chapter inks stand in for the accent on their tool's screens
+        for app, pair_ in skin.get('chapters', {}).items():
+            a = rgb(pair_[0 if mode == 'light' else 1])
+            pair(f'{app} ink on surface', a, c['surface'])
+            pair(f'{app} ink on bg', a, c['bg'])
+            pair(f'on-accent on {app} ink', c['on_accent'], a)
+            pair(f'{app} ink on its tint', a, mix(a, c['surface'], .14))
+            pair(f'{app} ink on tile', a, c['tile_bg'], 3.0)
+            pair(f'{app} ink on hero (big number)', a, c['hero_bg'], 3.0)
         # data hues are used as text on the surface in badges and day labels
         for i, h in enumerate(c_hues(skin, mode)):
             pair(f'hue{i} on surface', h, c['surface'], 3.0)
@@ -359,6 +463,7 @@ def colour_block(skin, mode):
     out.append(f'--g-barbell:{h[0]}; --g-machine:{h[1]}; --g-cable:{h[2]}; --g-dumbbell:{h[3]}; --g-body:{h[4]};')
     out.append(f'--pro:{h[0]}; --carb:{h[1]}; --fat:{h[4]};')
     out.append(f'--hue-0:{h[0]}; --hue-1:{h[1]}; --hue-2:{h[2]}; --hue-3:{h[3]}; --hue-4:{h[4]};')
+    for k, v in p.get('vars', {}).items(): out.append(f'--{k}:{v};')
     out.append(f'color-scheme:{mode};')
     return '\n  '.join(out)
 
@@ -413,6 +518,16 @@ def emit():
         else:
             css.append(f'{sel_dark}{{\n  {colour_block(skin, "dark")}\n}}')
             css.append(f'@media (prefers-color-scheme: dark){{\n{sel_auto}{{\n  {colour_block(skin, "dark")}\n}}\n}}')
+        for app, (lt, dk) in skin.get('chapters', {}).items():
+            base = f'[data-skin="{key}"][data-app="{app}"]'
+            ink = lambda v: f'--accent-1:{v}; --tile-fg:{v};'
+            css.append(f'{base}:not([data-theme="dark"]):not([data-theme="auto"]){{ {ink(lt)} }}')
+            if skin['auto'] == 'dark':
+                css.append(f'{base}[data-theme="dark"], {base}[data-theme="auto"]{{ {ink(dk)} }}')
+            else:
+                css.append(f'{base}[data-theme="dark"]{{ {ink(dk)} }}')
+                css.append(f'@media (prefers-color-scheme: dark){{ {base}[data-theme="auto"]{{ {ink(dk)} }} }}')
+                css.append(f'@media (prefers-color-scheme: light){{ {base}[data-theme="auto"]{{ {ink(lt)} }} }}')
         css.append('')
     OUT.write_text('\n'.join(css))
 
