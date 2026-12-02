@@ -11,7 +11,10 @@ import {
 } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { offerFromHealth } from '../core/native-health.js';
-import { offlineMatch, offlineSuggest, looksBranded } from '../data/foods.js';
+import { offlineSuggest } from '../data/foods.js';
+import { analyseMeal, openReview } from './fuel-ai.js';
+import { initFoods, foods, openLibrary, openFood, matchChipsHTML } from './fuel-foods.js';
+import { openScanner } from './fuel-scan.js';
 
 /* Targets carried over verbatim from the original Fuel artifact
    (fuelv2.html): 2800 kcal, 150p / 340c / 90f. Kept as the default so the
@@ -87,6 +90,7 @@ let tab = 'today';
 let viewDay = null;
 let adding = false;
 let photos = [];
+let desc = '';      // what is typed in the add panel: kept here so a redraw (adding a photo, picking a meal) never wipes it
 let mealSel = 'Auto';
 let root = null;
 
@@ -142,6 +146,7 @@ export async function summary(){
 export async function mount(el, sub){
   root = el;
   await store.load();
+  await initFoods({ log: (items, source) => logItems(items, source), after: () => { adding = false; render(); } });
   if (sub === 'add'){ tab = 'today'; adding = true; }
   if (sub === 'snap'){
     // Arriving from the home screen's camera button: land on Today with the
@@ -282,18 +287,21 @@ function addPanel(){
   <div class="card in">
     <div class="card-title">Snap it or describe it</div>
     <p class="card-note" style="margin:6px 0 14px">
-      Photograph the nutrition panel or the plate, and say how much you actually ate — "ate 4/5", "2 serves", "180g".
+      Photograph the plate or the nutrition panel, scan a barcode, or describe it. Amounts make it accurate: "180g", "2 eggs", "ate 4/5". Panels and barcodes are saved to your foods.
     </p>
-    <div class="row" style="margin-bottom:12px">
-      <button class="btn btn-plain grow btn-sm" data-act="cam">${icon('camera',16)} Take photo</button>
-      <button class="btn btn-plain grow btn-sm" data-act="lib">From library</button>
+    <div class="row" style="margin-bottom:8px">
+      <button class="btn btn-plain grow btn-sm" data-act="cam">${icon('camera',16)} Photo</button>
+      <button class="btn btn-plain grow btn-sm" data-act="lib">Upload</button>
+      <button class="btn btn-plain grow btn-sm" data-act="scan">${icon('scan',16)} Barcode</button>
     </div>
+    <button class="btn btn-ghost btn-sm" style="padding:6px 2px;margin-bottom:8px" data-act="foods">Your foods${foods().length ? ` · ${foods().length} saved` : ''} →</button>
     ${photos.length ? `<div class="row" style="flex-wrap:wrap;gap:8px;margin-bottom:12px">${photos.map((p,i) => `
       <div style="position:relative;width:62px;height:62px;border-radius:12px;overflow:hidden;border:1.5px solid var(--line)">
         <img src="${p.url}" style="width:100%;height:100%;object-fit:cover">
         <button data-act="rmphoto" data-i="${i}" style="position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:var(--r-av);background:rgba(13,14,20,.78);color:#fff;font-size:11px;line-height:1">✕</button>
       </div>`).join('')}</div>` : ''}
-    <textarea class="textarea" id="fuel-desc" placeholder='e.g. "ate 4/5 of this serve" or "2 Weet-Bix with full cream milk"'></textarea>
+    <textarea class="textarea" id="fuel-desc" placeholder='e.g. "200g cooked rice, 180g chicken thigh" or "large flat white, skim"'>${esc(desc)}</textarea>
+    <div id="fuel-match">${matchChipsHTML(desc)}</div>
     <div class="chips" style="margin:12px 0 4px">
       ${['Auto','Breakfast','Lunch','Dinner','Snack'].map(m =>
         `<button class="chip ${m===mealSel?'on':''}" data-act="meal" data-v="${m}">${m}</button>`).join('')}
@@ -503,107 +511,48 @@ function drawTrends(){
   });
 }
 
-/* ---------------- AI: analyse food ---------------- */
-function itemsPrompt(desc, meal, hasPhoto){
-  return `You are a nutrition estimator for an Australian macro tracker.
-User description (may include portion): "${desc || 'none — go by the photo'}"
-Meal: ${meal}
-Rules:
-- If a nutrition label is pictured, read its per-serve values and scale by the portion actually eaten.
-- If it's a plate of food, estimate realistic Australian portions.
-- If quantity is vague ("a handful", "some"), assume a typical serving and say so in "reasoning".
-- Combine into 1-3 logical items maximum.
-- In "reasoning", explain HOW you got the numbers (e.g. "Label: 165 kcal/100g x 150g eaten").
-- kcal not kJ. If a label shows kJ, convert: kcal = kJ / 4.184.
-${hasPhoto ? '' : '- No photo was supplied; estimate from the text alone.'}
-Respond with ONLY this JSON, no markdown or preamble:
-{"items":[{"name":"short name","kcal":0,"p":0,"c":0,"f":0,"reasoning":"one short sentence"}]}
-All numbers integers.`;
+/* ---------------- AI: analyse food ----------------
+   The method and the review sheet live in fuel-ai.js; your foods in
+   fuel-foods.js; barcodes in fuel-scan.js. */
+function logItems(items, source, meal = mealSel === 'Auto' ? autoMeal() : mealSel){
+  const d = today();
+  store.update(s => {
+    if (!s.days[d]) s.days[d] = [];
+    for (const it of items) s.days[d].push({
+      id: uid(), name: it.name, meal, kcal: Math.round(+it.kcal || 0),
+      p: Math.round(+it.p || 0), c: Math.round(+it.c || 0), f: Math.round(+it.f || 0),
+      source: it.source || source, reasoning: it.reasoning || '',
+    });
+  });
 }
 
 async function analyse(){
-  const descEl = document.getElementById('fuel-desc');
-  const desc = clean(descEl?.value || '');
+  const text = clean(document.getElementById('fuel-desc')?.value || desc);
   const err = document.getElementById('fuel-err');
   const btn = document.getElementById('analyse-btn');
   err.style.display = 'none';
-
-  if (!desc && !photos.length){
+  if (!text && !photos.length){
     err.textContent = 'Add a photo or a description first.';
     err.style.display = 'block';
     return;
   }
-
   btn.disabled = true;
-  btn.innerHTML = `<span class="spin"></span> Analysing…`;
+  btn.innerHTML = `<span class="spin"></span> Working it out…`;
   const meal = mealSel === 'Auto' ? autoMeal() : mealSel;
-
   try{
-    const res = await ask({
-      prompt: itemsPrompt(desc, meal, photos.length > 0),
-      images: photos,
-      offline: () => {
-        const m = offlineMatch(desc);
-        return m ? { items: m } : null;
-      },
+    const r = await analyseMeal({ desc: text, photos, meal });
+    openReview(r, meal, (entries, m) => {
+      logItems(entries, r.label, m);
+      photos = []; desc = ''; adding = false;
+      render();
     });
-    const items = res.data.items;
-    if (!items?.length) throw new Error('No items came back.');
-    const src = res.tier === 3 ? 'Offline estimate'
-      : photos.length ? 'Photo estimate'
-      : looksBranded(desc) ? 'Brand estimate' : 'Text estimate';
-    openReview(items, meal, src);
   }catch(e){
-    err.textContent = `Couldn't work that out — ${e.message}. Nothing was logged.`;
+    err.textContent = `Couldn't work that out: ${e.message} Nothing was logged.`;
     err.style.display = 'block';
   }finally{
     btn.disabled = false;
     btn.textContent = 'Analyse & log →';
   }
-}
-
-let pending = { items:[], meal:'Snack', source:'' };
-
-function openReview(items, meal, source){
-  pending = { items, meal, source };
-  openSheet(`
-    <h2>Check the numbers</h2>
-    <p class="sub">Tweak anything that looks off, then log it.</p>
-    ${items.map((it,i) => `
-      <div class="card tight sunk" style="margin-bottom:10px">
-        <b style="font-size:15px">${esc(it.name)}</b>
-        ${it.reasoning ? `<div class="tiny muted" style="margin:8px 0 10px;line-height:1.5">
-          <span class="badge accent">${esc(source)}</span><br>${esc(it.reasoning)}</div>` : ''}
-        <div class="grid2" style="grid-template-columns:repeat(4,1fr);gap:7px">
-          ${[['k','Kcal',it.kcal],['p','P',it.p],['c','C',it.c],['f','F',it.f]].map(([k,l,v]) => `
-            <div><div class="label" style="font-size:10px;margin-bottom:4px">${l}</div>
-            <input class="input" style="padding:9px 6px;text-align:center;font-weight:700;background:var(--surface)"
-                   type="number" inputmode="numeric" id="rv-${k}-${i}" value="${Math.round(v)}"></div>`).join('')}
-        </div>
-      </div>`).join('')}
-    <button class="btn btn-primary block" data-act="save">Log ${items.length>1 ? items.length+' items' : 'it'}</button>
-    <button class="btn btn-ghost block" data-act="cancel">Discard</button>
-  `);
-
-  bindActions(document.querySelector('.sheet'), {
-    save: () => {
-      const d = today();
-      const days = store.get().days;
-      if (!days[d]) days[d] = [];
-      pending.items.forEach((it,i) => {
-        days[d].push({
-          id: uid(), name: it.name, meal: pending.meal,
-          kcal: sheetNum(`rv-k-${i}`), p: sheetNum(`rv-p-${i}`),
-          c: sheetNum(`rv-c-${i}`), f: sheetNum(`rv-f-${i}`),
-          source: pending.source, reasoning: it.reasoning || '',
-        });
-      });
-      store.update();
-      photos = []; adding = false;
-      closeSheet(); haptic(); toast('Logged ✓'); render();
-    },
-    cancel: closeSheet,
-  });
 }
 
 /* ---------------- AI: suggestions ---------------- */
@@ -812,6 +761,15 @@ async function pickPhotos(which){
 }
 
 function bind(){
+  if (!root.__descBound){
+    root.__descBound = true;
+    root.addEventListener('input', e => {
+      if (e.target.id !== 'fuel-desc') return;
+      desc = e.target.value;
+      const m = document.getElementById('fuel-match');
+      if (m) m.innerHTML = matchChipsHTML(desc);
+    });
+  }
   bindActions(root, {
     tab: d => { tab = d.v; viewDay = null; render(); },
     back: () => { viewDay = null; render(); },
@@ -833,6 +791,9 @@ function bind(){
     cam: () => pickPhotos('cam'),
     lib: () => pickPhotos('lib'),
     rmphoto: d => { photos.splice(+d.i, 1); render(); },
+    scan: openScanner,
+    foods: () => openLibrary(),
+    foodopen: d => openFood(d.id, desc),
     analyse,
     suggest,
     toggle: d => {

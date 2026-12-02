@@ -48,6 +48,7 @@ const P = {
   chevron: '<path d="M9.5 5.5 16 12l-6.5 6.5"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   back: '<path d="M20 6.5H9.2L3.5 12l5.7 5.5H20a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1Z"/><path d="M12.5 9.8l4.2 4.4M16.7 9.8l-4.2 4.4"/>',
+  scan: '<path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><path d="M8 8.5v7M11 8.5v7M13.5 8.5v7M16 8.5v7"/>',
   camera: '<path d="M3.5 8.5a2 2 0 0 1 2-2h2l1.5-2h6L16.5 6.5h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/>',
   /* An asterisk, deliberately. The four-point star that used to be here is the
      universal "AI" glyph; this reads as a typographic mark instead. */

@@ -5,7 +5,7 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 export default [
-  { ignores: ['node_modules/**', 'zetaris-prospector/**', 'macro-tracker.html', 'tests/out/**'] },
+  { ignores: ['node_modules/**', 'zetaris-prospector/**', 'macro-tracker.html', 'tests/out/**', 'assets/vendor/**'] },
   js.configs.recommended,
   {
     files: ['assets/js/**/*.js'],

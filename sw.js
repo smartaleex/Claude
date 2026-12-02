@@ -7,7 +7,7 @@
    Bump CACHE on every deploy or phones keep serving the old build.
    ============================================================ */
 
-const CACHE = 'alexhq-v48';
+const CACHE = 'alexhq-v49';
 
 const SHELL = [
   './assets/css/fonts.css',
@@ -67,6 +67,11 @@ const SHELL = [
   './assets/js/apps/day.js',
   './assets/js/apps/day-meds.js',
   './assets/js/apps/fuel.js',
+  './assets/js/apps/fuel-ai.js',
+  './assets/js/apps/fuel-foods.js',
+  './assets/js/apps/fuel-scan.js',
+  './assets/js/core/foodlib.js',
+  './assets/js/core/food-ai.js',
   './assets/js/apps/forge/index.js',
   './assets/js/apps/forge/state.js',
   './assets/js/apps/forge/plan.js',

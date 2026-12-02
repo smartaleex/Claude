@@ -124,7 +124,10 @@ async function callClaude({ prompt, images, maxTokens }){
 
 const AUTH_MODES = ['header', 'query', 'bearer'];
 
-function geminiRequest({ parts, maxTokens, model, key, mode }){
+/* search: let the model look things up with Google Search (a brand's nutrition panel,
+   a chain's menu). JSON mode cannot be combined with a tool, so the reply is parsed
+   from text, as it already is for every tier. */
+function geminiRequest({ parts, maxTokens, model, key, mode, search }){
   const base = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   const headers = { 'Content-Type':'application/json' };
   let url = base;
@@ -136,7 +139,8 @@ function geminiRequest({ parts, maxTokens, model, key, mode }){
     headers,
     body: JSON.stringify({
       contents:[{ parts }],
-      generationConfig:{ maxOutputTokens:maxTokens, temperature:0.4, responseMimeType:'application/json' },
+      ...(search ? { tools:[{ google_search:{} }] } : {}),
+      generationConfig:{ maxOutputTokens:maxTokens, temperature:0.4, ...(search ? {} : { responseMimeType:'application/json' }) },
     }),
   });
 }
@@ -154,13 +158,14 @@ function geminiError(status, data){
 }
 
 /** One model, cycling auth styles. Throws with .status attached. */
-async function callModel({ parts, maxTokens, key, model }){
+let lastSources = [];
+async function callModel({ parts, maxTokens, key, model, search = false }){
   let lastErr = null, lastStatus = 0;
 
   for (const mode of AUTH_MODES){
     let res, data;
     try{
-      res = await geminiRequest({ parts, maxTokens, model, key, mode });
+      res = await geminiRequest({ parts, maxTokens, model, key, mode, search });
       data = await res.json().catch(() => null);
     }catch{
       const e = new Error('Could not reach Google. Check your connection.');
@@ -169,6 +174,8 @@ async function callModel({ parts, maxTokens, key, model }){
 
     if (res.ok && !data?.error){
       const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text).filter(Boolean).join('\n');
+      lastSources = (data?.candidates?.[0]?.groundingMetadata?.groundingChunks || [])
+        .map(c => c.web).filter(Boolean).map(w => ({ title:w.title || '', uri:w.uri || '' })).slice(0, 4);
       if (text) return text;
       const e = new Error(data?.promptFeedback?.blockReason
         ? `Google blocked that request (${data.promptFeedback.blockReason}).`
@@ -186,7 +193,7 @@ async function callModel({ parts, maxTokens, key, model }){
   e.status = lastStatus; throw e;
 }
 
-async function callGemini({ prompt, images, maxTokens, key }){
+async function callGemini({ prompt, images, maxTokens, key, search = false }){
   const parts = [
     ...(images||[]).map(im => ({ inline_data:{ mime_type:im.media, data:im.b64 } })),
     { text: prompt },
@@ -195,7 +202,13 @@ async function callGemini({ prompt, images, maxTokens, key }){
 
   for (const model of modelOrder()){
     try{
-      const text = await callModel({ parts, maxTokens, key, model });
+      let text;
+      try{ text = await callModel({ parts, maxTokens, key, model, search }); }
+      catch(e){
+        // A model or key without Search grounding answers 400: ask again without it.
+        if (!search || e.status !== 400) throw e;
+        text = await callModel({ parts, maxTokens, key, model, search:false });
+      }
       // Stick with whatever worked so the next call goes straight there.
       if (settings.get().model !== model) setModel(model);
       return text;
@@ -267,9 +280,10 @@ export async function testKey(key){
 /* ---------------- public entry point ----------------
    ask({ prompt, images, offline, maxTokens })
      offline: () => value   required fallback, runs when no tier works
-   Returns { data, source, tier, error }
+     search: true            let Gemini look things up with Google Search
+   Returns { data, source, tier, error, sources }
 */
-export async function ask({ prompt, images = [], offline = null, maxTokens = 1200 }){
+export async function ask({ prompt, images = [], offline = null, maxTokens = 1200, search = false }){
   await initAI();
   const s = settings.get();
   const errors = [];
@@ -288,9 +302,10 @@ export async function ask({ prompt, images = [], offline = null, maxTokens = 120
     if (s.geminiKey){
       for (let attempt = 0; attempt < 2; attempt++){
         try{
-          const txt = await callGemini({ prompt, images, maxTokens, key:s.geminiKey });
+          lastSources = [];
+          const txt = await callGemini({ prompt, images, maxTokens, key:s.geminiKey, search });
           bumpCount();
-          return { data: extractJSON(txt), source:'Gemini', tier:2 };
+          return { data: extractJSON(txt), source:'Gemini', tier:2, sources:lastSources };
         }catch(e){
           const st = e.status;
           if (attempt === 0 && !(st >= 400 && st < 500)){ await new Promise(r => setTimeout(r, 700)); continue; }
