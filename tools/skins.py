@@ -253,22 +253,31 @@ SKINS = {
   #   salmon #F7948B, lime #CDED74; auras violet #9A87EA, coral #E15D66,
   #   aqua #6CD6E2, lime #B8D56A, deep violet #5B3FD9.
   'afterglow': dict(
-    name='Afterglow', blurb='Near-black with film grain, iridescent glow at the edges. Wide heavy type, one pastel ink per tool.',
-    auto='dark',
+    name='Afterglow', blurb='Film grain and iridescent glow. Night is near-black, day is holographic lilac. Wide heavy type, one ink per tool.',
+    auto='system',
+    # Daytime: the same story printed in daylight. Lilac-white ground, crisp white
+    # cards, the edge auras turned into pastel holographic light (lilac, aqua,
+    # lime, peach), deep versions of each tool's ink, black pills for "on".
     light=dict(
-      bg='#EEECF4', bg_sunk='#E3E0EC', surface='#FBFAFE', surface_2='#EAE7F2',
-      line='#D5D1E2', line_soft='#E3E0EC',
-      ink='#18171F', ink_2='#3A3847', muted='#5A5768', faint='#7E7B8E',
+      bg='#F2F0F9', bg_sunk='#E6E2F2', surface='#FFFFFF', surface_2='#EEEBF7',
+      line='#D9D4E8', line_soft='#E7E3F1',
+      ink='#16151D', ink_2='#383646', muted='#575468', faint='#7A778C',
       accent='#4D47CC', accent_2='#4A6A0B', on_accent='#FFFFFF',
       good='#3B6A0A', warn='#8A5300', bad='#B42A22',
       hues=['#4D47CC', '#B2392F', '#4A6A0B', '#0F6A84', '#A3336C'],
-      hero_bg='#F7F5FC', now_bg='#EEEBF6', tile_bg='#EAE7F2',
+      hero_bg='#E9E4FB', now_bg='#F1EEFA', tile_bg='#EEEBF7',
       vars={
-        'grain': "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .10 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")",
-        'wash': 'radial-gradient(120% 50% at 50% 106%, rgb(91 63 217 / .16), transparent 70%), radial-gradient(70% 34% at 100% -4%, rgb(225 93 102 / .10), transparent 70%), radial-gradient(60% 30% at 0% -4%, rgb(108 214 226 / .10), transparent 70%)',
-        'hero-deco': 'radial-gradient(74% 104% at 100% 100%, color-mix(in srgb, var(--accent-1) 36%, transparent), color-mix(in srgb, var(--accent-1) 15%, transparent) 40%, transparent 74%), radial-gradient(90% 124% at 100% 100%, transparent 56%, rgb(108 214 226 / .26) 61%, rgb(184 213 106 / .20) 67%, transparent 77%), radial-gradient(48% 70% at 0% 0%, rgb(91 63 217 / .14), transparent 72%)',
+        'grain': 'url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'160\' height=\'160\'%3E%3Cfilter id=\'n\'%3E%3CfeTurbulence type=\'fractalNoise\' baseFrequency=\'.95\' numOctaves=\'2\' stitchTiles=\'stitch\'/%3E%3CfeColorMatrix values=\'0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .11 0\'/%3E%3C/filter%3E%3Crect width=\'100%25\' height=\'100%25\' filter=\'url(%23n)\'/%3E%3C/svg%3E")',
+        'wash': 'radial-gradient(125% 40% at 50% 110%, rgb(176 170 255 / .80) 0%, rgb(150 226 238 / .55) 30%, rgb(214 238 150 / .45) 48%, rgb(255 176 162 / .40) 64%, transparent 86%), radial-gradient(72% 26% at 100% -6%, rgb(255 176 162 / .70), rgb(214 238 150 / .30) 45%, transparent 85%), radial-gradient(62% 22% at 0% -6%, rgb(150 226 238 / .60), transparent 80%)',
+        'hero-deco': 'radial-gradient(85% 125% at 0% 0%, rgb(192 184 255 / .95), transparent 62%), radial-gradient(70% 115% at 82% -10%, rgb(170 232 244 / .90), transparent 62%), radial-gradient(70% 110% at 105% 105%, rgb(255 186 172 / .95), transparent 62%), radial-gradient(60% 95% at 25% 115%, rgb(222 243 168 / .85), transparent 62%), radial-gradient(45% 70% at 100% 100%, color-mix(in srgb, var(--accent-1) 22%, transparent), transparent 70%)',
+        'hero-sh': '0 1px 0 rgb(255 255 255 / .7) inset, 0 22px 44px -26px rgb(77 71 204 / .55)',
+        'num-fill': 'linear-gradient(100deg, var(--accent-1) 25%, #2E5FB8 62%, #A3336C 100%)',
+        'num-fill-text': 'transparent',
       },
     ),
+    # Night: the screens as sent. Near-black under heavy grain, rainbow bands
+    # bleeding in at the top and bottom edges, a glowing rim on the hero like
+    # the ticket screen, the big number in iridescent chrome.
     dark=dict(
       bg='#1C1C1C', bg_sunk='#141414', surface='#252525', surface_2='#2E2E2E',
       line='#363636', line_soft='#2C2C2C',
@@ -276,11 +285,14 @@ SKINS = {
       accent='#A1A2F5', accent_2='#CDED74', on_accent='#121212',
       good='#CDED74', warn='#F6C46A', bad='#FF7A70',
       hues=['#A1A2F5', '#F7948B', '#CDED74', '#8ED6EE', '#F09AC8'],
-      hero_bg='#141414', now_bg='#2A2A2A', tile_bg='#2E2E2E',
+      hero_bg='#151515', now_bg='#2A2A2A', tile_bg='#2E2E2E',
       vars={
-        'grain': "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .14 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")",
-        'wash': 'radial-gradient(120% 50% at 50% 106%, rgb(91 63 217 / .38), transparent 70%), radial-gradient(70% 34% at 100% -4%, rgb(225 93 102 / .16), transparent 70%), radial-gradient(60% 30% at 0% -4%, rgb(108 214 226 / .11), transparent 70%)',
-        'hero-deco': 'radial-gradient(74% 104% at 100% 100%, color-mix(in srgb, var(--accent-1) 88%, transparent), color-mix(in srgb, var(--accent-1) 42%, transparent) 40%, transparent 74%), radial-gradient(90% 124% at 100% 100%, transparent 56%, rgb(108 214 226 / .34) 61%, rgb(184 213 106 / .24) 67%, transparent 77%), radial-gradient(48% 70% at 0% 0%, rgb(91 63 217 / .42), transparent 72%)',
+        'grain': 'url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'160\' height=\'160\'%3E%3Cfilter id=\'n\'%3E%3CfeTurbulence type=\'fractalNoise\' baseFrequency=\'.95\' numOctaves=\'2\' stitchTiles=\'stitch\'/%3E%3CfeColorMatrix values=\'0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .19 0\'/%3E%3C/filter%3E%3Crect width=\'100%25\' height=\'100%25\' filter=\'url(%23n)\'/%3E%3C/svg%3E")',
+        'wash': 'radial-gradient(125% 40% at 50% 112%, rgb(143 147 255 / .80) 0%, rgb(108 214 226 / .55) 28%, rgb(184 213 106 / .42) 45%, rgb(225 93 102 / .46) 61%, rgb(91 63 217 / .30) 75%, transparent 90%), radial-gradient(72% 26% at 100% -6%, rgb(225 93 102 / .70), rgb(184 213 106 / .34) 42%, rgb(108 214 226 / .26) 62%, transparent 86%), radial-gradient(62% 22% at 0% -6%, rgb(108 214 226 / .42), rgb(143 147 255 / .22) 50%, transparent 85%), radial-gradient(130% 80% at 50% 50%, transparent 58%, rgb(91 63 217 / .12))',
+        'hero-deco': 'radial-gradient(74% 104% at 100% 100%, color-mix(in srgb, var(--accent-1) 90%, transparent), color-mix(in srgb, var(--accent-1) 44%, transparent) 40%, transparent 74%), radial-gradient(90% 124% at 100% 100%, transparent 56%, rgb(108 214 226 / .40) 61%, rgb(184 213 106 / .30) 67%, rgb(225 93 102 / .26) 72%, transparent 80%), radial-gradient(52% 74% at 0% 0%, rgb(91 63 217 / .50), transparent 72%)',
+        'hero-sh': '0 0 0 1px color-mix(in srgb, var(--accent-1) 42%, transparent), 0 0 30px -6px color-mix(in srgb, var(--accent-1) 55%, transparent), 0 0 70px -14px rgb(91 63 217 / .55)',
+        'num-fill': 'linear-gradient(100deg, var(--accent-1) 22%, #8ED6EE 58%, #CDED74 80%, #F7948B 100%)',
+        'num-fill-text': 'transparent',
       },
     ),
     # One ink per tool, as each story screen has one: (light, dark). Tools not
@@ -306,7 +318,8 @@ SKINS = {
       'f-label': 'var(--f-display)', 'fs-label': '12px', 'ls-label': '0', 'tt-label': 'none', 'w-label': '700', 'st-label': '112%',
       'f-btn': 'var(--f-body)', 'tt-btn': 'none', 'ls-btn': '0', 'w-btn': '700',
       'ink-display': 'var(--accent-1)', 'eyebrow-fg': 'var(--accent-1)', 'hero-num-fg': 'var(--accent-1)',
-      'hero-deco-filter': 'blur(16px)', 'hero-deco-inset': '-24px',
+      'hero-deco-filter': 'blur(16px)', 'hero-deco-inset': '-24px', 'num-w': 'fit-content',
+      'tb-in-bg': 'color-mix(in srgb, var(--surface) 62%, transparent)',
       'r-xs': '10px', 'r-sm': '14px', 'r-md': '18px', 'r-lg': '24px', 'r-xl': '30px',
       'r-ctl': '999px', 'r-bar': '999px', 'r-av': '50%', 'r-round': '999px',
       'bd': '1px solid var(--line-soft)', 'bd-soft': '1px solid var(--line-soft)', 'bd-strong': '1px solid var(--line)',
@@ -317,7 +330,6 @@ SKINS = {
       'bar-h': '5px', 'meter-h': '8px',
       'tabbar-h': '60px', 'tb-inset': '14px', 'tb-bottom': '10px', 'tb-r': '999px',
       'tb-wrap-bg': 'transparent', 'tb-wrap-bd': 'none',
-      'tb-in-bg': 'color-mix(in srgb, var(--surface) 72%, transparent)',
       'tb-in-bd': '1px solid color-mix(in srgb, var(--ink) 9%, transparent)', 'tb-sh': 'var(--sh-pop)',
       'tb-blur': 'blur(20px) saturate(1.5)',
       'seg-on-bg': 'var(--ink)', 'seg-on-fg': 'var(--bg)', 'seg-on-bd': '1px solid var(--ink)',
@@ -363,7 +375,8 @@ def hx(c):
 
 HOOKS = {'ink-display': 'var(--ink)', 'eyebrow-fg': 'var(--muted)', 'st-label': '100%',
          'tb-blur': 'none', 'wash-anim': 'none', 'hero-num-fg': 'currentColor',
-         'hero-deco-filter': 'none', 'hero-deco-inset': '0px'}
+         'hero-deco-filter': 'none', 'hero-deco-inset': '0px',
+         'hero-sh': 'none', 'num-fill': 'none', 'num-fill-text': 'currentColor', 'num-w': 'auto'}
 
 def finish():
     """The big blocks (the hero number panel, the Right-now card, the icon tiles) used to be

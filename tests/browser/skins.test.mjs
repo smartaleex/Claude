@@ -21,18 +21,22 @@ await p.reload({waitUntil:'domcontentloaded'}); await p.waitForTimeout(900);
 ok(await p.evaluate(()=>document.documentElement.dataset.skin+'/'+document.documentElement.dataset.theme)==='lichen/dark','skin and theme survive a reload');
 // Afterglow: dark first, one ink per tool, wide heavy headlines
 await p.evaluate(()=>{ localStorage.setItem('alexhq:skin','afterglow'); localStorage.setItem('alexhq:theme','auto'); });
+await p.emulateMedia({ colorScheme:'dark' });
 await p.reload({waitUntil:'domcontentloaded'}); await p.waitForTimeout(900);
 const look = () => p.evaluate(()=>{ const r=getComputedStyle(document.documentElement), h=document.querySelector('.page-h1, .disp');
   return { bg:r.getPropertyValue('--bg').trim(), acc:r.getPropertyValue('--accent-1').trim(), h:h && getComputedStyle(h).color, st:h && getComputedStyle(h).fontStretch }; });
 let lk = await look();
-ok(lk.bg==='#1C1C1C' && lk.acc==='#A1A2F5','Afterglow auto is dark, periwinkle on HQ: '+lk.bg+' '+lk.acc);
+ok(lk.bg==='#1C1C1C' && lk.acc==='#A1A2F5','Afterglow follows the phone: night when the phone is dark, periwinkle on HQ: '+lk.bg+' '+lk.acc);
 ok(lk.st==='125%' && lk.h==='rgb(161, 162, 245)','headline set wide, in the ink: '+lk.st+' '+lk.h);
 for (const [app, ink] of [['fuel','#F7948B'],['day','#CDED74'],['forge','#8ED6EE'],['clear','#F09AC8']]){
   await p.evaluate(a=>window.navigate(a), app); await p.waitForTimeout(400);
   ok((await look()).acc===ink, `${app} takes its own ink (${ink})`);
 }
-await p.evaluate(()=>{ document.documentElement.dataset.theme='light'; }); await p.waitForTimeout(100);
-ok((await look()).acc==='#A3336C','light mode uses the darker version of the ink');
+await p.emulateMedia({ colorScheme:'light' }); await p.waitForTimeout(150);
+lk = await look();
+ok(lk.bg==='#F2F0F9' && lk.acc==='#A3336C','and switches to daytime with the phone, with the deep version of the ink: '+lk.bg+' '+lk.acc);
+await p.evaluate(()=>{ document.documentElement.dataset.theme='dark'; }); await p.waitForTimeout(100);
+ok((await look()).bg==='#1C1C1C','set to Dark, it stays night');
 await p.evaluate(()=>{ document.documentElement.dataset.theme='auto'; });
 // no hard-coded purples left in the computed UI
 await p.evaluate(()=>window.navigate('forge')); await p.waitForTimeout(500);

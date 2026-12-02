@@ -219,8 +219,11 @@ own ink. Afterglow does (its `chapters`): HQ periwinkle, Day and Money lime,
 Food and People salmon, Training and Cryptic aqua, Nicotine and Spanish pink.
 A skin can also set, per mode, free variables (`vars`: grain, wash, hero glow)
 and the optional hooks `ink-display` (headline colour), `eyebrow-fg`,
-`hero-num-fg`, `st-label` (label width), `tb-blur` (glass tab bar) and
-`wash-anim` (slow background drift, off under reduced motion).
+`hero-num-fg`, `st-label` (label width), `tb-blur` (glass tab bar),
+`wash-anim` (slow background drift, off under reduced motion), `hero-sh`
+(glow around the hero) and `num-fill` / `num-fill-text` (gradient-filled big
+number). Afterglow follows the phone: night when the phone is dark, daytime
+(holographic lilac) when it is light.
 
 To change a colour: edit `tools/skins.py`, run `npm run skins`, commit both.
 

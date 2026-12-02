@@ -15,7 +15,7 @@ export const SKINS = [
   ['instrument', 'Instrument', 'Charcoal with muted amber. Clean sans, mono readouts, near-square corners.'],
   ['poster',     'Poster',     'Clean white, hairline rules, dusty cobalt. Crisp sans, gently squared.'],
   ['lichen',     'Lichen',     'Sage and moss with a little terracotta. Soft serif, rounded, calm.'],
-  ['afterglow',  'Afterglow',  'Near-black with film grain, iridescent glow at the edges. Wide heavy type, one pastel ink per tool.'],
+  ['afterglow',  'Afterglow',  'Film grain and iridescent glow. Night is near-black, day is holographic lilac. Wide heavy type, one ink per tool.'],
 ];
 
 /* Keep the phone's status bar the same colour as the page. In the iPhone app

@@ -127,6 +127,14 @@ canvas{ display:block; }
 .hero .eyebrow, .hero .tiny, .hero .hero-cap{ color:inherit; }
 .hero .eyebrow{ opacity:.78; }
 .hero .hero-num, .hero .hero-side{ color:var(--hero-num-fg, currentColor); }
+.hero{ box-shadow:var(--hero-sh, none); }
+/* A skin can fill the big number with a gradient (Afterglow's chrome). The colour
+   stays set underneath, so selection, contrast checks and old browsers still work. */
+.hero .hero-num{
+  width:var(--num-w, auto); background:var(--num-fill, none);
+  -webkit-background-clip:text; background-clip:text;
+  -webkit-text-fill-color:var(--num-fill-text, currentColor);
+}
 
 /* Progress: a plain bar, drawn in whatever colour the text is. */
 .bar{
