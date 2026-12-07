@@ -9,6 +9,7 @@
 import { aiStatus } from '../core/ai.js';
 import { today } from '../core/store.js';
 import { esc, toast, bindActions, haptic } from '../core/ui.js';
+import { scratchCardHTML } from './scratchies.js';
 import { icon } from '../core/icons.js';
 import { openLift } from '../core/lift.js';
 import { DAILY } from '../data/lift.js';
@@ -261,6 +262,7 @@ async function homeHTML(){
   ${crypticCardHTML(cards)}
   ${nowCardHTML(cards)}
   ${quickRowHTML()}
+  ${await scratchCardHTML()}
   ${onMindHTML(openItems())}
   ${glanceHTML(cards)}
   ${lineOfTheDayHTML()}
@@ -303,6 +305,10 @@ function bindHome(view){
     'day-mood':  () => APPS.day.mod.openFromHome('mood'),
     'day-sleep': () => APPS.day.mod.openFromHome('sleep'),
 
+    'sc-open': async () => {
+      const { openWallet } = await import('./scratch-wallet.js');
+      openWallet();
+    },
     dump: openDump,
     tick: async d => { await tickItem(d.id); haptic(); stay(); },
     'day-anchor': async d => { await APPS.day.mod.tickFromHome(d.id); haptic(); stay(); },

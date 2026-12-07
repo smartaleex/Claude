@@ -44,7 +44,11 @@ assets/
       home.js             the HQ home screen, one function per block
       more.js             the More page
       settings.js         Settings sheet (AI, theme, look, order, backup)
-      look.js             skins + light/dark, stored and applied
+      look.js             skins + light/dark, stored and applied; won skins only while owned
+      holo.js             Luminous Blue's moving light (tilt, or finger)
+      scratchies.js       scratchies store, earnScratch(source), the earned pill, the HQ card
+      scratch-card.js     the scratch screen: canvas foil, flakes, sound, the reveal
+      scratch-wallet.js   the collection: skins to win or buy, trophies, odds, the off switch
       ai-setup.js         the "paste a Gemini key" sheet
       dump.js             the brain dump
       backup.js           download / restore a backup file
@@ -72,6 +76,8 @@ assets/
       musclemap.js        front and back of the body shaded by sets (pure: counting and an SVG string)
       anatomy.js          the anatomical figure it paints on: one path per muscle (MIT paths, see header)
       pump.js             post-workout photos: which session a photo followed, what it pumped, the wording
+      scratch.js          scratchies rules (pure): sources, caps, odds, pity, claim, buy
+      sfx.js              synthesised sounds: scratch noise, reveal chimes
       foodlib.js          your foods: per-100 maths, calorie check, matching, barcodes, Open Food Facts
       food-ai.js          the meal method: the prompt, and turning the reply into loggable items
       links.js            Links rules: guesses, one away, mistakes, share grid, puzzle validator
@@ -221,8 +227,10 @@ cause of the stranded bar).
 
 ## Look and feel
 
-`tools/skins.py` is the single source of truth for five skins (Paper,
-Instrument, Poster, Lichen, Afterglow), each in light and dark. It writes
+`tools/skins.py` is the single source of truth for eleven skins, each in
+light and dark: five standard (Paper, Instrument, Poster, Lichen, Afterglow)
+and six won from scratchies (rare: Teal Hour, Cloud Dancer, Green Glow,
+Photocopy, Pop Clay; legendary: Luminous Blue). It writes
 `assets/css/skins.css` and fails if a text colour drops below WCAG AA
 contrast. `app.css` only reads tokens. The skin is chosen with
 `data-skin` and the theme with `data-theme` on `<html>`.
@@ -239,6 +247,18 @@ number). Afterglow follows the phone: night when the phone is dark, daytime
 (holographic lilac) when it is light.
 
 To change a colour: edit `tools/skins.py`, run `npm run skins`, commit both.
+
+### Scratchies
+
+Tools call `earnScratch(source)` (lazy-imported, never awaited) after the
+thing is done: Food `logItems`, Training `finishSession` / `quickComplete`,
+Day meds (a dose up, today), Day mood save and anchor tick, a Links win, a
+Cryptic solve. Never nicotine. `core/scratch.js` decides whether a card is due
+(one per source per day, 3 a day, wallet of 5) and what it holds, at earn
+time. Won skins are checked by `look.js` `skinUnlocked`, by `index.html`
+before first paint, and fall back to `alexhq:skin-base` when scratchies are
+off (Settings, or the collection). Turning them off deletes nothing.
+Rollback of the whole feature: the `stable-before-scratchies` branch.
 
 ## Testing, lint, audit
 

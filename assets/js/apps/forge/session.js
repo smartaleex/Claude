@@ -19,6 +19,8 @@ import { formSVG } from '../../core/form.js';
 import { musclesHTML } from './muscles.js';
 import { coachHTML } from './coach-panel.js';
 import { ui, dayOf, fmtSet, phase, ramp, render, repsFor, resolve, store, targetSets } from './state.js';
+/* Scratchies: loaded on first use so a tool never waits on them. */
+const earn = src => import('../../shell/scratchies.js').then(m => m.earnScratch(src)).catch(() => {});
 
 export function sessionHTML(sess){
   const d = dayOf(sess.day) || phase().days[0];
@@ -205,6 +207,7 @@ export function finishSession(){
   toast('Session done ✓');
   render();
   if (finished) openBalance(finished);          // did it all balance out?
+  if (finished) earn('train');
 }
 
 export function quickComplete(k){
@@ -216,6 +219,7 @@ export function quickComplete(k){
   haptic(20);
   toast(`${name} ✓`);
   render();
+  earn('train');
 }
 
 export function undoToday(k){

@@ -5,10 +5,11 @@
    ============================================================ */
 
 import { initAI } from './core/ai.js';
-import { registerScreens, navigate } from './shell/router.js';
+import { registerScreens, navigate, currentApp } from './shell/router.js';
 import { homeScreen } from './shell/home.js';
 import { moreScreen } from './shell/more.js';
-import { applyStoredLook } from './shell/look.js';
+import { applyStoredLook, checkSkin } from './shell/look.js';
+import { loadScratch } from './shell/scratchies.js';
 import { registerWorker } from './shell/worker.js';
 import { watchAutoBackup } from './shell/backup.js';
 import { syncMedReminders } from './apps/day-meds.js';
@@ -18,6 +19,7 @@ import { toast } from './core/ui.js';
   applyStoredLook();
   registerScreens({ home: homeScreen, more: moreScreen });
 
+  await loadScratch().then(checkSkin).catch(() => {});
   await initAI();
   await navigate(location.hash.slice(1) || 'home');
 
@@ -30,6 +32,13 @@ import { toast } from './core/ui.js';
   const snag = () => { if (Date.now() - lastSnag > 8000){ lastSnag = Date.now(); toast('Something went wrong. Your data is saved.'); } };
   window.addEventListener('error', e => { console.error(e.error || e.message); snag(); });
   window.addEventListener('unhandledrejection', e => { console.error(e.reason); snag(); });
+
+  // A scratchie earned, scratched or switched off: HQ's card shows the new count.
+  let scT = 0;
+  window.addEventListener('scratch:changed', () => {
+    clearTimeout(scT);
+    scT = setTimeout(() => { if (currentApp() === 'home') navigate('home', { keepScroll:true }); }, 60);
+  });
 
   registerWorker();
   watchAutoBackup();     // iPhone app only: a daily copy to the Files app

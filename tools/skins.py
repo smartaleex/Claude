@@ -349,6 +349,286 @@ SKINS = {
 
 DEFAULT = 'paper'
 
+# ============================================================
+# Rare skins: won from scratchies (or bought with coins). Each one is built
+# from a named 2026 colour or design trend, not picked at random:
+#   Teal Hour      WGSN/Coloro Colour of the Year 2026, Transformative Teal
+#                  (092-37-14), with A/W 26/27's Wax Paper and Cocoa Powder.
+#   Cloud Dancer   Pantone Colour of the Year 2026 (11-4201), set editorial:
+#                  type as the design, an expressive serif, one ink accent.
+#   Green Glow     WGSN A/W 26/27 Green Glow (057-82-32) on night black, with
+#                  "micrographics": grids and tiny technical labels as texture.
+#   Photocopy      It's Nice That 2026 "Make me a copy": low-ink greyscale,
+#                  toner grain, scan streaks, a biro-blue and red-pen accent.
+#   Pop Clay       WGSN S/S 27 Pop Pink and Energy Orange on their Clay
+#                  neutral, with claymorphism: soft inflated surfaces.
+#   Luminous Blue  (legendary) WGSN/Coloro Colour of the Year 2027
+#                  (125-28-38) as liquid chrome, Y2K-wide type, and a
+#                  specular highlight that follows tilt or your finger.
+# Shared tokens start from Paper's and override what makes each one itself.
+# ============================================================
+
+def _grain(rgb, a, freq='.9'):
+    return ("url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E"
+            f"%3CfeTurbulence type='fractalNoise' baseFrequency='{freq}' numOctaves='2' stitchTiles='stitch'/%3E"
+            f"%3CfeColorMatrix values='0 0 0 0 {rgb} 0 0 0 0 {rgb} 0 0 0 0 {rgb} 0 0 0 {a} 0'/%3E%3C/filter%3E"
+            "%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")")
+
+def _rare(**shared):
+    base = dict(SKINS['paper']['shared'])
+    base.update({'wash': 'none', 'grain': 'none', 'hero-deco': 'none'})
+    base.update(shared)
+    return base
+
+SERIF_IS = "'Instrument Serif','Iowan Old Style',Georgia,serif"
+SANS_PS = "'Public Sans',system-ui,-apple-system,'Segoe UI',sans-serif"
+MONO = "'IBM Plex Mono',ui-monospace,'SF Mono',Menlo,Consolas,monospace"
+
+SKINS.update({
+  'teal': dict(
+    name='Teal Hour', blurb='Transformative Teal on wax-paper cream, cocoa accents, a tall expressive serif.',
+    auto='system',
+    light=dict(
+      bg='#F2EBDB', bg_sunk='#E7DEC9', surface='#FBF7EE', surface_2='#EEE6D4',
+      line='#D4C9B1', line_soft='#E3DAC6',
+      ink='#102A2A', ink_2='#2C4645', muted='#55625D', faint='#78827C',
+      accent='#1B5E5C', accent_2='#6B3A2C', on_accent='#F7F1E3',
+      good='#2D6A3E', warn='#8A5300', bad='#A8302A',
+      hues=['#1B5E5C', '#6B3A2C', '#3C5A8A', '#5F6A1E', '#7A3F66'],
+      hero_bg='#1B5E5C', hero_fg='#F7F1E3', now_bg='#E5EEE9', tile_bg='#E3ECE7',
+      vars={'hero-deco': 'radial-gradient(70% 120% at 100% 0%, rgb(247 241 227 / .16), transparent 60%), radial-gradient(60% 90% at 0% 110%, rgb(0 0 0 / .18), transparent 70%)'},
+    ),
+    dark=dict(
+      bg='#0C2324', bg_sunk='#081A1B', surface='#123031', surface_2='#183B3C',
+      line='#24504F', line_soft='#1B4243',
+      ink='#EFE6D2', ink_2='#CFC6B2', muted='#A8B2A8', faint='#7F928B',
+      accent='#86CCC3', accent_2='#E2B48A', on_accent='#0A1F1F',
+      good='#8FD19E', warn='#E8B25C', bad='#F08B7E',
+      hues=['#86CCC3', '#E2B48A', '#9DB8E8', '#C3CC7A', '#D9A0C8'],
+      hero_bg='#0A3A39', hero_fg='#EFE6D2', now_bg='#16403F', tile_bg='#1A4645',
+      vars={'hero-deco': 'radial-gradient(70% 120% at 100% 0%, rgb(134 204 195 / .22), transparent 60%), radial-gradient(60% 90% at 0% 110%, rgb(226 180 138 / .14), transparent 70%)'},
+    ),
+    shared=_rare(**{
+      'f-display': SERIF_IS, 'f-body': SANS_PS, 'f-num': 'var(--f-display)', 'w-num': '400', 'ls-num': '-.01em',
+      'w-display': '400', 'ls-display': '-.01em', 'lh-display': '1.0', 'fs-h1': '38px', 'fs-hero': '54px', 'fs-stat': '32px', 'fs-card': '21px',
+      'f-label': 'var(--f-body)', 'fs-label': '10.5px', 'ls-label': '.16em', 'tt-label': 'uppercase', 'w-label': '600',
+      'r-xs': '6px', 'r-sm': '10px', 'r-md': '14px', 'r-lg': '18px', 'r-xl': '24px', 'r-ctl': '999px', 'r-bar': '999px', 'r-av': '50%',
+      'bd': '1px solid var(--line-soft)', 'sh-card': '0 1px 0 rgb(0 0 0 / .03)',
+      'grain': _grain('.08', '.06', '.8'),
+      'tabbar-h': '58px', 'tb-inset': '14px', 'tb-bottom': '10px', 'tb-r': '999px', 'tb-wrap-bg': 'transparent', 'tb-wrap-bd': 'none',
+      'tb-in-bg': 'color-mix(in srgb, var(--surface) 86%, transparent)', 'tb-in-bd': '1px solid var(--line-soft)', 'tb-sh': '0 14px 30px -18px rgb(16 42 42 / .45)', 'tb-blur': 'blur(16px)',
+      'seg-on-bg': 'var(--accent-1)', 'seg-on-fg': 'var(--on-accent)', 'seg-on-bd': '1px solid var(--accent-1)',
+      'tab-ind': '0px', 'tab-on-bg': 'var(--accent-tint)', 'tab-on-fg': 'var(--accent-1)', 'tab-r': '999px',
+      'sec-rule': 'none', 'hero-bd': 'none',
+    }),
+  ),
+  'cloud': dict(
+    name='Cloud Dancer', blurb='Pantone’s 2026 white, set like a magazine: big serif headlines, hairlines, one red.',
+    auto='system',
+    light=dict(
+      bg='#F0EEE9', bg_sunk='#E6E3DC', surface='#F8F7F3', surface_2='#ECEAE4',
+      line='#1A1918', line_soft='#D9D6CE',
+      ink='#151514', ink_2='#3A3936', muted='#5C5A55', faint='#7E7B75',
+      accent='#B3301C', accent_2='#151514', on_accent='#FBF9F5',
+      good='#2E6637', warn='#8A5300', bad='#B3301C',
+      hues=['#B3301C', '#244E9A', '#3F6B2E', '#6E3E8F', '#8A5A12'],
+      hero_bg='#F8F7F3', now_bg='#F8F7F3', tile_bg='#ECEAE4',
+    ),
+    dark=dict(
+      bg='#121211', bg_sunk='#0C0C0B', surface='#1A1A18', surface_2='#232320',
+      line='#F0EEE9', line_soft='#34332F',
+      ink='#F0EEE9', ink_2='#CFCCC4', muted='#A3A099', faint='#7C7A74',
+      accent='#FF7B60', accent_2='#F0EEE9', on_accent='#1A0A06',
+      good='#7FCB8B', warn='#E8B25C', bad='#FF7B60',
+      hues=['#FF7B60', '#8FB2F2', '#9FCB84', '#C9A2EE', '#E8B25C'],
+      hero_bg='#1A1A18', now_bg='#1A1A18', tile_bg='#232320',
+    ),
+    shared=_rare(**{
+      'f-display': SERIF_IS, 'f-body': SANS_PS, 'f-num': 'var(--f-display)', 'w-num': '400', 'ls-num': '-.02em',
+      'w-display': '400', 'ls-display': '-.025em', 'lh-display': '.95', 'fs-h1': '46px', 'fs-hero': '64px', 'fs-stat': '34px', 'fs-card': '22px',
+      'f-label': 'var(--f-mono)', 'fs-label': '9.5px', 'ls-label': '.22em', 'tt-label': 'uppercase', 'w-label': '500',
+      'r-xs': '0px', 'r-sm': '0px', 'r-md': '0px', 'r-lg': '0px', 'r-xl': '0px', 'r-ctl': '0px', 'r-bar': '0px', 'r-av': '0px',
+      'bd': '1px solid var(--line-soft)', 'bd-strong': '1px solid var(--line)',
+      'sec-rule': '1px solid var(--line)', 'hero-bd': '1px solid var(--line)', 'now-bd': '1px solid var(--line-soft)',
+      'grain': _grain('.1', '.04', '.7'),
+      'seg-on-bg': 'var(--ink)', 'seg-on-fg': 'var(--bg)', 'seg-on-bd': '1px solid var(--ink)',
+      'tab-ind': '2px', 'tab-on-fg': 'var(--ink)',
+      'ink-display': 'var(--ink)', 'eyebrow-fg': 'var(--accent-1)',
+    }),
+  ),
+  'glow': dict(
+    name='Green Glow', blurb='WGSN’s neon yellow-green on night black. Grids, tiny readouts, condensed caps.',
+    auto='dark',
+    light=dict(
+      bg='#EEF1E6', bg_sunk='#E2E7D6', surface='#FAFBF6', surface_2='#E8ECDD',
+      line='#C2CBAE', line_soft='#D9DFCA',
+      ink='#10140A', ink_2='#2E3524', muted='#535C45', faint='#727B63',
+      accent='#476600', accent_2='#10140A', on_accent='#F4FFE0',
+      good='#2F6A12', warn='#875200', bad='#AE2B22',
+      hues=['#476600', '#1F5E80', '#7A4A00', '#6B3C86', '#9A2F4A'],
+      hero_bg='#10140A', hero_fg='#E9F7C9', now_bg='#E9EFD8', tile_bg='#E3EBCF',
+      vars={'wash': 'linear-gradient(rgb(71 102 0 / .06) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, rgb(71 102 0 / .06) 1px, transparent 1px) 0 0 / 24px 24px',
+            'hero-deco': 'linear-gradient(rgb(198 242 78 / .10) 1px, transparent 1px) 0 0 / 14px 14px, linear-gradient(90deg, rgb(198 242 78 / .10) 1px, transparent 1px) 0 0 / 14px 14px, radial-gradient(60% 90% at 100% 0%, rgb(198 242 78 / .28), transparent 65%)'},
+    ),
+    dark=dict(
+      bg='#0A0C08', bg_sunk='#060705', surface='#11140E', surface_2='#181C13',
+      line='#2A3220', line_soft='#1E2418',
+      ink='#E6F0D8', ink_2='#C3CEB2', muted='#98A386', faint='#7B8669',
+      accent='#C6F24E', accent_2='#E6F0D8', on_accent='#0A0C08',
+      good='#C6F24E', warn='#F2C14E', bad='#FF6F61',
+      hues=['#C6F24E', '#6FD3F2', '#F2C14E', '#C9A2FF', '#FF8FAB'],
+      hero_bg='#0D100A', now_bg='#151A0F', tile_bg='#1B2213',
+      vars={'wash': 'linear-gradient(rgb(198 242 78 / .045) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, rgb(198 242 78 / .045) 1px, transparent 1px) 0 0 / 24px 24px, radial-gradient(90% 40% at 50% 115%, rgb(198 242 78 / .16), transparent 70%)',
+            'hero-deco': 'linear-gradient(rgb(198 242 78 / .08) 1px, transparent 1px) 0 0 / 14px 14px, linear-gradient(90deg, rgb(198 242 78 / .08) 1px, transparent 1px) 0 0 / 14px 14px, radial-gradient(60% 90% at 100% 0%, rgb(198 242 78 / .22), transparent 65%)'},
+    ),
+    shared=_rare(**{
+      'f-display': "'Archivo','Arial Narrow','Helvetica Neue',Arial,sans-serif", 'f-body': "'Archivo',system-ui,-apple-system,'Segoe UI',sans-serif",
+      'f-num': 'var(--f-mono)', 'w-num': '500', 'st-num': '100%', 'ls-num': '-.03em',
+      'w-display': '700', 'ls-display': '.01em', 'tt-display': 'uppercase', 'st-display': '72%', 'lh-display': '.98',
+      'fs-h1': '34px', 'fs-hero': '46px', 'fs-stat': '25px', 'fs-card': '17px',
+      'f-label': 'var(--f-mono)', 'fs-label': '9.5px', 'ls-label': '.18em', 'tt-label': 'uppercase', 'w-label': '500',
+      'f-btn': 'var(--f-mono)', 'tt-btn': 'uppercase', 'ls-btn': '.08em', 'w-btn': '500',
+      'r-xs': '1px', 'r-sm': '2px', 'r-md': '3px', 'r-lg': '4px', 'r-xl': '6px', 'r-ctl': '2px', 'r-bar': '0px', 'r-av': '2px',
+      'bd': '1px solid var(--line)', 'sec-rule': '1px dashed var(--line)', 'hero-bd': '1px solid var(--accent-1)',
+      'focus': '0 0 0 1px var(--bg), 0 0 0 3px var(--accent-1)',
+      'seg-on-bg': 'var(--accent-1)', 'seg-on-fg': 'var(--on-accent)', 'seg-on-bd': '1px solid var(--accent-1)',
+      'tab-ind': '2px', 'tab-on-fg': 'var(--accent-1)',
+      'ink-display': 'var(--ink)', 'eyebrow-fg': 'var(--accent-1)', 'hero-num-fg': 'var(--accent-1)',
+    }),
+  ),
+  'photocopy': dict(
+    name='Photocopy', blurb='Low ink. Greyscale, toner grain, scan streaks, typewriter caps, a biro and a red pen.',
+    auto='system',
+    light=dict(
+      bg='#E6E5E0', bg_sunk='#DAD9D3', surface='#F2F1EC', surface_2='#E2E1DB',
+      line='#B9B8B1', line_soft='#D3D2CB',
+      ink='#161616', ink_2='#363636', muted='#585856', faint='#787875',
+      accent='#1F1F1F', accent_2='#2E3FA0', on_accent='#F2F1EC',
+      good='#2D5E2D', warn='#7A4F00', bad='#A3241C',
+      hues=['#1F1F1F', '#2E3FA0', '#A3241C', '#3D5E2D', '#6A5A2A'],
+      hero_bg='#F2F1EC', now_bg='#E9E8E2', tile_bg='#E2E1DB',
+      vars={'grain': _grain('0', '.16', '1.2'),
+            'wash': 'repeating-linear-gradient(90deg, rgb(0 0 0 / .025) 0 1px, transparent 1px 7px), linear-gradient(180deg, rgb(0 0 0 / .05), transparent 18%, transparent 82%, rgb(0 0 0 / .06))'},
+    ),
+    dark=dict(
+      bg='#111111', bg_sunk='#0B0B0B', surface='#1A1A1A', surface_2='#222222',
+      line='#3A3A3A', line_soft='#2A2A2A',
+      ink='#E6E5E0', ink_2='#C4C3BE', muted='#9A9995', faint='#777773',
+      accent='#E6E5E0', accent_2='#8F9CF0', on_accent='#111111',
+      good='#8CC98C', warn='#E0B25C', bad='#F07A70',
+      hues=['#E6E5E0', '#8F9CF0', '#F07A70', '#8CC98C', '#D8C07A'],
+      hero_bg='#1A1A1A', now_bg='#1F1F1F', tile_bg='#262626',
+      vars={'grain': _grain('1', '.12', '1.2'),
+            'wash': 'repeating-linear-gradient(90deg, rgb(255 255 255 / .018) 0 1px, transparent 1px 7px)'},
+    ),
+    shared=_rare(**{
+      'f-display': MONO, 'f-body': "'Archivo',system-ui,-apple-system,'Segoe UI',sans-serif", 'f-num': 'var(--f-mono)', 'w-num': '500', 'ls-num': '-.04em',
+      'w-display': '500', 'ls-display': '-.02em', 'tt-display': 'uppercase', 'lh-display': '1.05', 'fs-h1': '28px', 'fs-hero': '44px', 'fs-stat': '24px', 'fs-card': '16px',
+      'f-label': 'var(--f-mono)', 'fs-label': '10px', 'ls-label': '.12em', 'tt-label': 'uppercase', 'w-label': '400',
+      'f-btn': 'var(--f-mono)', 'tt-btn': 'uppercase', 'ls-btn': '.06em', 'w-btn': '500',
+      'r-xs': '0px', 'r-sm': '0px', 'r-md': '0px', 'r-lg': '0px', 'r-xl': '0px', 'r-ctl': '0px', 'r-bar': '0px', 'r-av': '0px',
+      'bd': '1px solid var(--line)', 'bd-strong': '1.5px solid var(--ink)', 'sec-rule': '1px solid var(--ink)', 'hero-bd': '1.5px solid var(--ink)',
+      'sh-card': '2px 2px 0 rgb(0 0 0 / .08)',
+      'seg-on-bg': 'var(--ink)', 'seg-on-fg': 'var(--bg)', 'seg-on-bd': '1px solid var(--ink)',
+      'tab-ind': '2px', 'tab-on-fg': 'var(--ink)', 'icon-w': '1.6', 'icon-cap': 'square', 'icon-join': 'miter',
+      'ink-display': 'var(--ink)',
+    }),
+  ),
+  'clay': dict(
+    name='Pop Clay', blurb='WGSN’s Pop Pink and Energy Orange on soft clay. Puffy, rounded, a bit silly.',
+    auto='system',
+    light=dict(
+      bg='#F5E3DC', bg_sunk='#EDD5CB', surface='#FFF5F1', surface_2='#F7E4DD',
+      line='#E6C7BB', line_soft='#F0D8CF',
+      ink='#2B1814', ink_2='#4D3129', muted='#6E5048', faint='#8E7068',
+      accent='#A8380A', accent_2='#AE2A6B', on_accent='#FFF5F1',
+      good='#2E6A3A', warn='#8A5300', bad='#B0241C',
+      hues=['#A8380A', '#AE2A6B', '#2F6A8A', '#4E6E1E', '#7A4CB0'],
+      hero_bg='#FFD9C7', now_bg='#FFE6EF', tile_bg='#FDE0D3',
+      vars={'hero-deco': 'radial-gradient(60% 90% at 100% 0%, rgb(255 140 190 / .35), transparent 65%), radial-gradient(50% 80% at 0% 100%, rgb(255 138 76 / .30), transparent 70%)'},
+    ),
+    dark=dict(
+      bg='#1F130F', bg_sunk='#170D0A', surface='#2C1C16', surface_2='#36231C',
+      line='#4E3328', line_soft='#3E2920',
+      ink='#FCEAE3', ink_2='#E3CEC5', muted='#BBA096', faint='#94796F',
+      accent='#FF8F55', accent_2='#FF8DC2', on_accent='#2A0F05',
+      good='#8FD19E', warn='#F2C14E', bad='#FF7A70',
+      hues=['#FF8F55', '#FF8DC2', '#8EC8F0', '#B9D77A', '#C7A6FF'],
+      hero_bg='#3A2118', now_bg='#3A1F2B', tile_bg='#3D261D',
+      vars={'hero-deco': 'radial-gradient(60% 90% at 100% 0%, rgb(255 141 194 / .25), transparent 65%), radial-gradient(50% 80% at 0% 100%, rgb(255 143 85 / .22), transparent 70%)'},
+    ),
+    shared=_rare(**{
+      'f-display': "'Bricolage Grotesque','Avenir Next',system-ui,sans-serif", 'f-body': "'Bricolage Grotesque',system-ui,-apple-system,'Segoe UI',sans-serif",
+      'f-num': 'var(--f-display)', 'w-num': '800', 'ls-num': '-.03em',
+      'w-display': '800', 'ls-display': '-.03em', 'lh-display': '1.0', 'fs-h1': '34px', 'fs-hero': '50px', 'fs-stat': '28px', 'fs-card': '18px',
+      'f-label': 'var(--f-body)', 'fs-label': '11.5px', 'ls-label': '.02em', 'tt-label': 'none', 'w-label': '700',
+      'f-btn': 'var(--f-body)', 'w-btn': '800',
+      'r-xs': '10px', 'r-sm': '16px', 'r-md': '22px', 'r-lg': '28px', 'r-xl': '34px', 'r-ctl': '999px', 'r-bar': '999px', 'r-av': '50%',
+      'bd': '0px solid transparent', 'bd-soft': '0px solid transparent', 'bd-strong': '0px solid transparent',
+      'sh-card': '0 12px 24px -14px rgb(150 60 30 / .35), inset 0 -3px 0 rgb(0 0 0 / .05), inset 0 2px 0 rgb(255 255 255 / .55)',
+      'clay': '0 10px 18px -10px rgb(150 60 30 / .4), inset 0 -3px 0 rgb(0 0 0 / .08), inset 0 2px 0 rgb(255 255 255 / .5)',
+      'clay-sm': '0 6px 12px -8px rgb(150 60 30 / .4), inset 0 -2px 0 rgb(0 0 0 / .07), inset 0 1px 0 rgb(255 255 255 / .5)',
+      'clay-in': 'inset 0 3px 6px rgb(120 50 20 / .18)', 'clay-press': 'inset 0 3px 8px rgb(120 50 20 / .3)',
+      'sh-press': 'inset 0 3px 8px rgb(120 50 20 / .25)', 'ease-squish': 'cubic-bezier(.3,1.6,.5,1)',
+      'tabbar-h': '62px', 'tb-inset': '14px', 'tb-bottom': '10px', 'tb-r': '999px', 'tb-wrap-bg': 'transparent', 'tb-wrap-bd': 'none',
+      'tb-in-bg': 'var(--surface)', 'tb-in-bd': 'none', 'tb-sh': '0 14px 28px -14px rgb(150 60 30 / .5), inset 0 2px 0 rgb(255 255 255 / .5)',
+      'seg-on-bg': 'var(--accent-1)', 'seg-on-fg': 'var(--on-accent)', 'seg-on-bd': '0px solid transparent',
+      'tab-ind': '0px', 'tab-on-bg': 'var(--accent-tint)', 'tab-on-fg': 'var(--accent-1)', 'tab-r': '999px',
+      'sec-rule': 'none', 'hero-bd': 'none', 'now-bd': 'none',
+      'ink-display': 'var(--ink)', 'hero-num-fg': 'var(--accent-1)',
+    }),
+  ),
+  'luminous': dict(
+    name='Luminous Blue', blurb='Legendary. WGSN’s 2027 colour as liquid chrome. The light moves when you tilt the phone.',
+    auto='dark',
+    light=dict(
+      bg='#E8EDFB', bg_sunk='#DCE3F7', surface='#FFFFFF', surface_2='#EEF2FC',
+      line='#C9D3F0', line_soft='#DDE4F7',
+      ink='#0A1230', ink_2='#26315A', muted='#4C5680', faint='#6E779C',
+      accent='#2343C6', accent_2='#0A1230', on_accent='#FFFFFF',
+      good='#1F6A4A', warn='#8A5300', bad='#B0242E',
+      hues=['#2343C6', '#9A2E8E', '#0E6E86', '#5E6A12', '#A8441C'],
+      hero_bg='#DCE4FF', now_bg='#E4EAFD', tile_bg='#E2E8FD',
+      vars={'wash': 'radial-gradient(120% 40% at 50% 110%, rgb(35 67 198 / .16), transparent 70%), radial-gradient(60% 24% at 100% -4%, rgb(160 190 255 / .45), transparent 80%)',
+            'hero-deco': 'linear-gradient(115deg, rgb(255 255 255 / 0) 20%, rgb(255 255 255 / .75) 38%, rgb(190 205 255 / .5) 46%, rgb(255 255 255 / 0) 60%), radial-gradient(80% 120% at 100% 100%, rgb(35 67 198 / .28), transparent 70%)',
+            'holo': 'radial-gradient(45% 70% at var(--tx, 30%) var(--ty, 20%), rgb(255 255 255 / .55), transparent 62%), conic-gradient(from 200deg at var(--tx, 30%) var(--ty, 20%), rgb(150 180 255 / .0), rgb(150 180 255 / .22), rgb(220 170 255 / .16), rgb(140 230 255 / .2), rgb(150 180 255 / .0))'},
+    ),
+    dark=dict(
+      bg='#050A1C', bg_sunk='#030612', surface='#0C1430', surface_2='#121C3D',
+      line='#22305E', line_soft='#18234A',
+      ink='#EAF0FF', ink_2='#C5D0F2', muted='#97A3CC', faint='#7682AD',
+      accent='#8AAEFF', accent_2='#D2DDFF', on_accent='#050A1C',
+      good='#7FD9AE', warn='#F2C66A', bad='#FF8291',
+      hues=['#8AAEFF', '#E59AF0', '#7FDCEB', '#C9DE7A', '#FFB08A'],
+      hero_bg='#0A1640', now_bg='#11204A', tile_bg='#14234F',
+      vars={'wash': 'radial-gradient(120% 45% at 50% 112%, rgb(60 100 255 / .38), transparent 70%), radial-gradient(60% 24% at 100% -6%, rgb(140 170 255 / .30), transparent 80%), radial-gradient(50% 20% at 0% -4%, rgb(210 150 255 / .16), transparent 80%)',
+            'hero-deco': 'linear-gradient(115deg, rgb(255 255 255 / 0) 22%, rgb(200 215 255 / .38) 38%, rgb(140 170 255 / .25) 46%, rgb(255 255 255 / 0) 60%), radial-gradient(80% 120% at 100% 100%, rgb(60 100 255 / .55), transparent 70%), radial-gradient(50% 80% at 0% 0%, rgb(210 150 255 / .22), transparent 70%)',
+            'holo': 'radial-gradient(45% 70% at var(--tx, 30%) var(--ty, 20%), rgb(220 230 255 / .32), transparent 62%), conic-gradient(from 200deg at var(--tx, 30%) var(--ty, 20%), rgb(120 160 255 / 0), rgb(120 160 255 / .25), rgb(220 150 255 / .18), rgb(110 230 255 / .22), rgb(120 160 255 / 0))'},
+    ),
+    shared=_rare(**{
+      'f-display': "'Unbounded','Arial Black','Helvetica Neue',Arial,sans-serif", 'f-body': "'Public Sans',system-ui,-apple-system,'Segoe UI',sans-serif",
+      'f-num': 'var(--f-display)', 'w-num': '700', 'ls-num': '-.03em',
+      'w-display': '700', 'ls-display': '-.02em', 'lh-display': '1.02', 'fs-h1': '28px', 'fs-hero': '42px', 'fs-stat': '22px', 'fs-card': '16px',
+      'f-label': 'var(--f-display)', 'fs-label': '10px', 'ls-label': '.06em', 'tt-label': 'uppercase', 'w-label': '600',
+      'f-btn': 'var(--f-body)', 'w-btn': '700',
+      'r-xs': '8px', 'r-sm': '12px', 'r-md': '16px', 'r-lg': '22px', 'r-xl': '28px', 'r-ctl': '999px', 'r-bar': '999px', 'r-av': '50%',
+      'bd': '1px solid var(--line-soft)', 'sh-card': '0 1px 0 rgb(255 255 255 / .04) inset, 0 18px 40px -28px rgb(20 40 140 / .6)',
+      'hero-bd': '1px solid color-mix(in srgb, var(--accent-1) 40%, transparent)',
+      'hero-sh': '0 0 0 1px color-mix(in srgb, var(--accent-1) 30%, transparent), 0 20px 50px -24px rgb(60 100 255 / .6)',
+      'grain': _grain('.5', '.05', '.9'),
+      'tabbar-h': '60px', 'tb-inset': '14px', 'tb-bottom': '10px', 'tb-r': '999px', 'tb-wrap-bg': 'transparent', 'tb-wrap-bd': 'none',
+      'tb-in-bg': 'color-mix(in srgb, var(--surface) 58%, transparent)', 'tb-in-bd': '1px solid color-mix(in srgb, var(--ink) 12%, transparent)',
+      'tb-sh': '0 18px 40px -20px rgb(20 40 140 / .6)', 'tb-blur': 'blur(22px) saturate(1.6)',
+      'seg-on-bg': 'var(--ink)', 'seg-on-fg': 'var(--bg)', 'seg-on-bd': '1px solid var(--ink)',
+      'tab-ind': '0px', 'tab-on-bg': 'var(--accent-tint)', 'tab-on-fg': 'var(--accent-1)', 'tab-r': '999px',
+      'sec-rule': 'none', 'hero-num-fg': 'var(--accent-1)', 'eyebrow-fg': 'var(--accent-1)',
+      'num-fill': 'linear-gradient(100deg, var(--accent-1) 20%, var(--ink) 48%, var(--accent-1) 76%)', 'num-fill-text': 'transparent', 'num-w': 'fit-content',
+      'hero-deco-filter': 'blur(10px)', 'hero-deco-inset': '-16px',
+      'scrim': 'color-mix(in srgb, #020515 55%, transparent)', 'scrim-blur': '12px',
+    }),
+  ),
+})
+
 # --------------------------------------------------------------------------
 #  Contrast
 # --------------------------------------------------------------------------
@@ -377,7 +657,7 @@ def hx(c):
 HOOKS = {'ink-display': 'var(--ink)', 'eyebrow-fg': 'var(--muted)', 'st-label': '100%',
          'tb-blur': 'none', 'wash-anim': 'none', 'hero-num-fg': 'currentColor',
          'hero-deco-filter': 'none', 'hero-deco-inset': '0px',
-         'hero-sh': 'none', 'num-fill': 'none', 'num-fill-text': 'currentColor', 'num-w': 'auto'}
+         'hero-sh': 'none', 'num-fill': 'none', 'num-fill-text': 'currentColor', 'num-w': 'auto', 'holo': 'none'}
 
 def finish():
     """The big blocks (the hero number panel, the Right-now card, the icon tiles) used to be

@@ -15,6 +15,8 @@ import { offlineSuggest } from '../data/foods.js';
 import { analyseMeal, openReview } from './fuel-ai.js';
 import { initFoods, foods, openLibrary, openFood, matchChipsHTML } from './fuel-foods.js';
 import { openScanner } from './fuel-scan.js';
+/* Scratchies: loaded on first use so a tool never waits on them. */
+const earn = src => import('../shell/scratchies.js').then(m => m.earnScratch(src)).catch(() => {});
 
 /* Targets carried over verbatim from the original Fuel artifact
    (fuelv2.html): 2800 kcal, 150p / 340c / 90f. Kept as the default so the
@@ -524,6 +526,7 @@ function logItems(items, source, meal = mealSel === 'Auto' ? autoMeal() : mealSe
       source: it.source || source, reasoning: it.reasoning || '',
     });
   });
+  if (items.length) earn('food');
 }
 
 async function analyse(){

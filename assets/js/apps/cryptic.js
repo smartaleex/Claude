@@ -28,6 +28,8 @@ import { ALL, DEVICES, SHORTHAND, clueFor } from '../data/cryptic.js';
 import { levelOf, recommendLevel } from '../data/cryptic-verify.js';
 import { generateClue } from '../core/cryptic-ai.js';
 import { aiStatus } from '../core/ai.js';
+/* Scratchies: loaded on first use so a tool never waits on them. */
+const earn = src => import('../shell/scratchies.js').then(m => m.earnScratch(src)).catch(() => {});
 
 const store = new Slice('cryptic', {
   plays: {},        // dayKey -> { solved, revealed, hints, tries }
@@ -451,6 +453,7 @@ function check(){
     if (right){
       store.update(s => { s.practice[c.answer] = { solved:true }; s.practiceDone++; });
       logPerf(c, { solved:true, hints:pHints, revealed:false });
+      earn('cryptic');
       haptic(30); toast('Got it ✓'); draft = ''; render();
     } else { wrong(); }
     return;
@@ -461,6 +464,7 @@ function check(){
   if (right){
     recordPlay(d, { solved:true, tries });
     logPerf(c, { solved:true, hints: playOn(d)?.hints || 0, revealed:false });
+    earn('cryptic');
     haptic(30); toast('Got it ✓'); draft = ''; render();
   } else {
     recordPlay(d, { tries });

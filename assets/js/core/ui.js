@@ -30,7 +30,31 @@ export const money = (n, dp = 0) => (n < 0 ? '-' : '') + '$' + Math.abs(n).toLoc
 export const haptic = (ms = 12) => {
   nativeHaptic(ms <= 8 ? 'selection' : ms >= 20 ? 'medium' : 'light');
   try{ navigator.vibrate?.(ms); }catch{}
+  switchTap();
 };
+
+/* Safari on iPhone (iOS 18 and later) plays its own small haptic when one of its
+   native switch controls (<input type="checkbox" switch>) is flicked. A hidden one,
+   flicked through its label, gives the web app real taps. Feature-detected: on
+   anything else it is never created, and in the iPhone app the native tap is used. */
+let switchLabel = null;
+const canSwitchTap = () => typeof document !== 'undefined' && !window.__NATIVE__
+  && /iPhone|iPad/.test(navigator.userAgent) && 'switch' in HTMLInputElement.prototype;
+function switchTap(){
+  try{
+    if (!canSwitchTap()) return;
+    if (!switchLabel){
+      switchLabel = document.createElement('label');
+      switchLabel.setAttribute('aria-hidden', 'true');
+      switchLabel.style.cssText = 'position:fixed;left:-100px;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
+      const input = document.createElement('input');
+      input.type = 'checkbox'; input.setAttribute('switch', ''); input.tabIndex = -1;
+      switchLabel.appendChild(input);
+      document.body.appendChild(switchLabel);
+    }
+    switchLabel.click();
+  }catch{ /* never break a tap */ }
+}
 
 /* Is this colour dark? Reads "#RRGGBB", "#RGB" or "rgb(r, g, b)". */
 export function isDarkColor(c){

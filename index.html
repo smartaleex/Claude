@@ -24,7 +24,12 @@
     var r = document.documentElement;
     var t = localStorage.getItem('alexhq:theme'), k = localStorage.getItem('alexhq:skin');
     if (t) r.dataset.theme = t;
-    if (k && /^(paper|instrument|poster|lichen|afterglow)$/.test(k)) r.dataset.skin = k;
+    if (k && /^(teal|cloud|glow|photocopy|clay|luminous)$/.test(k)){
+      // a won skin: only while it is owned and scratchies are on
+      var sc = JSON.parse(localStorage.getItem('alexhq:scratch') || 'null');
+      if (!(sc && sc.enabled !== false && sc.owned && sc.owned[k])) k = localStorage.getItem('alexhq:skin-base');
+    }
+    if (k && /^(paper|instrument|poster|lichen|afterglow|teal|cloud|glow|photocopy|clay|luminous)$/.test(k)) r.dataset.skin = k;
   }catch(e){}
 })();
 </script>

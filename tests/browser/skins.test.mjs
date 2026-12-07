@@ -5,7 +5,8 @@ await p.goto(URL,{waitUntil:'domcontentloaded'}); await p.waitForTimeout(1000);
 ok(await p.evaluate(()=>document.documentElement.dataset.skin)==='paper','defaults to Paper');
 ok(await p.evaluate(()=>getComputedStyle(document.body).fontFamily.includes('Public Sans')),'Paper body font is Public Sans');
 await p.click('[data-act="settings"]'); await p.waitForTimeout(500);
-ok((await p.$$('.sheet.on .skin-opt')).length===5,'five looks offered with live previews');
+ok((await p.$$('.sheet.on .skin-opt')).length===11,'eleven looks offered with live previews');
+ok((await p.$$('.sheet.on .skin-opt.locked')).length===6,'six of them won from scratchies, locked until then');
 for (const sk of ['instrument','poster','lichen','afterglow','paper']){
   await p.click(`.sheet.on [data-act="skin"][data-v="${sk}"]`); await p.waitForTimeout(500);
   const st = await p.evaluate(()=>({skin:document.documentElement.dataset.skin, saved:localStorage.getItem('alexhq:skin'), bg:getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(), meta:document.querySelector('meta[name="theme-color"]').content, disp:getComputedStyle(document.querySelector('.disp, .page-h1')||document.body).fontFamily.split(',')[0]}));

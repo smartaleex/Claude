@@ -34,6 +34,8 @@ import {
   esc, toast, openSheet, closeSheet, sheetVal, sheetNum,
   bindActions, stat, haptic, holdScroll, copyText,
 } from '../core/ui.js';
+/* Scratchies: loaded on first use so a tool never waits on them. */
+const earn = src => import('../shell/scratchies.js').then(m => m.earnScratch(src)).catch(() => {});
 
 /* Anchors are physical and small on purpose. "Meditate" is not here —
    he's told me he hates it, and an anchor you resent isn't an anchor. */
@@ -137,6 +139,7 @@ const medsAllIn  = d => medsTaken(d) >= medDoses(d);
 const isDone     = (d, id) => id === 'meds' ? medsAllIn(d) : !!doneOn(d)[id];
 
 function bumpMeds(d, delta){
+  if (delta > 0 && d === today()) earn('meds');
   store.update(s => {
     if (!s.done[d]) s.done[d] = {};
     const cur = medsTaken(d);
@@ -271,6 +274,7 @@ export async function tickFromHome(id){
       if (!s.done[d]) s.done[d] = {};
       if (s.done[d][id]) delete s.done[d][id]; else s.done[d][id] = true;
     });
+    if (store.get().done[d]?.[id]) earn('day');
   }
 }
 
@@ -393,6 +397,7 @@ function openMood(){
     en: dd => { e = +dd.v; haptic(6); paint(); },
     save: () => {
       store.update(st => { st.mood[d] = { m, e }; });
+      if (d === today()) earn('day');
       closeSheet(); haptic(); toast('Logged'); render();
     },
     close: closeSheet,

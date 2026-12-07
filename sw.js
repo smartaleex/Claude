@@ -7,7 +7,7 @@
    Bump CACHE on every deploy or phones keep serving the old build.
    ============================================================ */
 
-const CACHE = 'alexhq-v51';
+const CACHE = 'alexhq-v52';
 
 const SHELL = [
   './assets/css/fonts.css',
@@ -20,18 +20,27 @@ const SHELL = [
   './assets/fonts/archivo-latin-wdth-normal.woff2',
   './assets/fonts/young-serif-latin-400-normal.woff2',
   './assets/fonts/karla-latin-wght-normal.woff2',
+  './assets/fonts/instrument-serif-latin-400-normal.woff2',
+  './assets/fonts/instrument-serif-latin-400-italic.woff2',
+  './assets/fonts/bricolage-grotesque-latin-wght-normal.woff2',
+  './assets/fonts/unbounded-latin-wght-normal.woff2',
   './',
   './index.html',
   './manifest.webmanifest',
   './assets/css/app.css',
   './assets/icon-maskable.png',
   './assets/icon-180.png',
+  './assets/icon-luminous-180.png',
   './assets/icon-192.png',
   './assets/favicon-32.png',
   './assets/js/main.js',
   './assets/js/shell/registry.js',
   './assets/js/shell/router.js',
   './assets/js/shell/look.js',
+  './assets/js/shell/holo.js',
+  './assets/js/shell/scratchies.js',
+  './assets/js/shell/scratch-card.js',
+  './assets/js/shell/scratch-wallet.js',
   './assets/js/shell/dump.js',
   './assets/js/shell/home.js',
   './assets/js/shell/more.js',
@@ -63,6 +72,8 @@ const SHELL = [
   './assets/js/core/orbit.js',
   './assets/js/core/store.js',
   './assets/js/core/ui.js',
+  './assets/js/core/scratch.js',
+  './assets/js/core/sfx.js',
   './assets/js/core/ai.js',
   './assets/js/apps/day.js',
   './assets/js/apps/day-meds.js',

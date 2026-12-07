@@ -1,5 +1,6 @@
 /* ============================================================
-   Shell: the Settings sheet. AI status, light/dark, the four looks, the
+   Shell: the Settings sheet. AI status, light/dark, the looks (with the
+   ones won from scratchies, locked until won), scratchies on or off, the
    order of the tools, backup and restore, and a force-update for when a
    stale build gets stuck. Each block is its own function below.
    ============================================================ */
@@ -9,7 +10,9 @@ import { esc, toast, openSheet, closeSheet, bindActions, haptic } from '../core/
 import { icon } from '../core/icons.js';
 import { APPS, BAR_SLOTS, appOrder } from './registry.js';
 import { rerender } from './router.js';
-import { SKINS, setSkin, setTheme } from './look.js';
+import { SKINS, setSkin, setTheme, tierOf, skinUnlocked } from './look.js';
+import { scratchStore, loadScratch } from './scratchies.js';
+import { PRICE } from '../core/scratch.js';
 import { openAISetup } from './ai-setup.js';
 import { doExport, doImport } from './backup.js';
 import { nativeSlotHTML, fillNativeBlock } from './native-settings.js';
@@ -47,8 +50,10 @@ function lookHTML(skin, theme){
   return `
     <label class="label" style="margin-top:20px">Look</label>
     <div class="stack" style="gap:10px">
-      ${SKINS.map(([k, name, blurb]) => `
-        <button class="skin-opt ${skin===k?'on':''}" data-act="skin" data-v="${k}" aria-label="${name}">
+      ${SKINS.filter(([k]) => tierOf(k) === 'standard' || scratchStore.get()?.enabled !== false).map(([k, name, blurb]) => {
+        const tier = tierOf(k), locked = !skinUnlocked(k);
+        return `
+        <button class="skin-opt ${skin===k?'on':''} ${locked ? 'locked' : ''} ${tier}" data-act="${locked ? 'sc-wallet' : 'skin'}" data-v="${k}" aria-label="${name}${locked ? ', locked' : ''}">
           <div class="skin-prev" data-skin="${k}" data-theme="${theme}">
             <span class="lbl">Tuesday 27 October</span>
             <div class="disp" style="font-size:22px;margin-top:3px">Morning, Alex</div>
@@ -63,10 +68,30 @@ function lookHTML(skin, theme){
             </div>
           </div>
           <div class="skin-meta">
-            <div class="spread"><b>${name}</b>${skin===k?'<span class="badge accent">In use</span>':''}</div>
-            <div class="tiny muted" style="margin-top:3px;line-height:1.5">${blurb}</div>
+            <div class="spread"><b>${name}</b>${skin===k ? '<span class="badge accent">In use</span>'
+              : locked ? `<span class="badge">🔒 ${tier === 'legendary' ? 'Legendary' : 'Rare'}</span>`
+              : tier !== 'standard' ? `<span class="badge">${tier === 'legendary' ? 'Legendary' : 'Rare'}</span>` : ''}</div>
+            <div class="tiny muted" style="margin-top:3px;line-height:1.5">${blurb}${locked ? ` Win it in a scratchie, or ${PRICE[tier]} coins.` : ''}</div>
           </div>
-        </button>`).join('')}
+        </button>`; }).join('')}
+    </div>`;
+}
+
+function scratchHTML(){
+  const on = scratchStore.get()?.enabled !== false;
+  return `
+    <label class="label" style="margin-top:20px">Scratchies</label>
+    <div class="card tight sunk">
+      <div class="spread">
+        <div class="grow">
+          <div class="card-title">${on ? 'On' : 'Off'}</div>
+          <div class="card-note" style="margin-top:3px">${on
+            ? 'Cards for logging food, training, meds, check-ins and puzzles. Win rare skins, trophies and coins.'
+            : 'Hidden, and your usual skin is back. Everything you won is kept for if you turn them on again.'}</div>
+        </div>
+        <button class="btn btn-sm ${on ? 'btn-plain' : 'btn-primary'}" data-act="sc-toggle">${on ? 'Turn off' : 'Turn on'}</button>
+      </div>
+      ${on ? `<button class="btn btn-plain btn-sm block" style="margin-top:10px" data-act="sc-wallet">Open your collection</button>` : ''}
     </div>`;
 }
 
@@ -156,6 +181,7 @@ export function openSettings(){
     ${aiBlockHTML()}
     ${themeHTML(theme)}
     ${lookHTML(skin, theme)}
+    ${scratchHTML()}
     ${orderHTML()}
     ${nativeSlotHTML()}
     ${dataHTML()}
@@ -169,6 +195,13 @@ export function openSettings(){
     ai: openAISetup,
     theme: d => { setTheme(d.v); reopen(); },
     skin: d => { setSkin(d.v); haptic(6); reopen(); },
+    'sc-wallet': async () => { closeSheet(); const { openWallet } = await import('./scratch-wallet.js'); openWallet(); },
+    'sc-toggle': async () => {
+      await loadScratch();
+      const { setScratchOn } = await import('./scratch-wallet.js');
+      setScratchOn(scratchStore.get().enabled === false);
+      haptic(); reopen();
+    },
     mv: d => {
       const order = appOrder();
       const i = +d.i, j = i + (+d.dir);

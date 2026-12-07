@@ -22,6 +22,8 @@ import { PUZZLES, dailyIndex, dailyNumber } from '../data/links.js';
 import { HARD, EXPERT } from '../data/links-hard.js';
 import { normalise, newState, guess, hint, remaining, shuffle, shareText, rulesFor, recommendLevel, LEVELS } from '../core/links.js';
 import { generatePuzzle } from '../core/links-ai.js';
+/* Scratchies: loaded on first use so a tool never waits on them. */
+const earn = src => import('../shell/scratchies.js').then(m => m.earnScratch(src)).catch(() => {});
 
 const store = new Slice('links', {
   plays: {},          // dayKey -> game state (carries its level, so the day's puzzle never changes under you)
@@ -58,6 +60,7 @@ function save(state){
   store.update(s => {
     if (tab === 'practice' && s.practice) s.practice.state = state;
     else s.plays[today()] = state;
+    if (finished && state.won) earn('links');
     if (finished) s.perf = [...(s.perf || []), { level: state.level, won: state.won, mistakes: state.mistakes, hints: (state.hints || []).length, t: Date.now() }].slice(-30);
   });
 }
