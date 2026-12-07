@@ -17,6 +17,8 @@
    is a fair shuffle.
    ============================================================ */
 
+import { SEASON } from '../data/lift.js';
+
 const NS = 'alexhq';
 
 /* ---------------- context ---------------- */
@@ -69,12 +71,13 @@ const THEME_BIAS = {
   lowfood:   { body:4 },
 };
 
-export function quoteWeight(q, ctx){
+export function quoteWeight(q, ctx, season = SEASON){
   // some lines are held back from certain states entirely
   if ((q.avoid || []).some(f => (ctx?.flags || []).includes(f))) return 0;
   // ...and some only on a day the log positively says is steady, not merely unlogged
   if (q.needs === 'steady' && ctx?.mood !== 'steady') return 0;
   let w = 1;
+  for (const t of q.tags || []) if (season[t]) w *= season[t];
   for (const f of ctx?.flags || []){
     const bias = THEME_BIAS[f]; if (!bias) continue;
     for (const t of q.tags || []) if (bias[t]) w *= bias[t];

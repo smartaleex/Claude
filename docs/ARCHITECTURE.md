@@ -74,6 +74,8 @@ assets/
       pump.js             post-workout photos: which session a photo followed, what it pumped, the wording
       foodlib.js          your foods: per-100 maths, calorie check, matching, barcodes, Open Food Facts
       food-ai.js          the meal method: the prompt, and turning the reply into loggable items
+      links.js            Links rules: guesses, one away, mistakes, share grid, puzzle validator
+      links-ai.js         a fresh Links puzzle from the AI, validated before play
       coach-chat.js       the session coach: its prompt, its offline answer, and which changes it may make
       balance.js          did the session and the week still balance out after swaps? (pure logic)
       meds.js             medication schedule: model, plain-English reader, dose slots, reminder items
@@ -85,6 +87,7 @@ assets/
       fuel-ai.js          Food: photo or words to numbers, and the check-the-numbers sheet
       fuel-foods.js       Food: your foods (the self-filling library), log by weight
       fuel-scan.js        Food: barcode scanner, Open Food Facts lookup, unknown products by panel photo
+      links.js            Links: four groups of four, a daily puzzle plus practice
       forge/              Training (20 files, see below)
       clear.js            Nicotine: the taper
       shout.js            People: mates and plans
@@ -163,6 +166,8 @@ that module's `actions`.
 | A form diagram is wrong or missing | `core/form.js` (`RULES` name to movement, `POSES` the two key positions) | `tests/unit/form.test.mjs` checks every library exercise has one |
 | The muscle map shades the wrong place | `core/musclemap.js` (`REGIONS`, `MERGED`), `core/anatomy.js` (region names), `data/workouts.js` (`MUSCLE_RULES`) | |
 | A meal's numbers are off, or the wrong source is used | `core/food-ai.js` (`mealPrompt`, `resolveItems`), `core/foodlib.js` (`checkMacros`, `matchScore`) | `apps/fuel-ai.js` |
+| A Links puzzle has two answers or a bad group | `data/links.js` (the bank, herrings noted per puzzle) | AI ones: `core/links-ai.js` prompt, `core/links.js` `validate` |
+| A quote or truth reads wrong for where he is right now | `data/lift.js` (`QUOTES`, `TRUTHS`, `SEASON`) | weights in `core/mind.js` |
 | A barcode is not found or reads wrong | `apps/fuel-scan.js` (`lookup`), `core/foodlib.js` (`offToFood`, `eanValid`) | the scanner is `assets/vendor/zxing.min.js`, loaded only when scanning |
 | A photo is tagged with the wrong session, or the pump note reads wrong | `core/pump.js` (`sessionBefore`, `pumpedAreas`, `PUMP_RULE`) | `apps/forge/photo-tags.js` |
 | The coach says or proposes something odd | `core/coach-chat.js` (`coachPrompt`, `offlineCoach`) | it may only swap, or change reps and rest |

@@ -15,6 +15,7 @@ import * as shout   from '../apps/shout.js';
 import * as clear   from '../apps/clear.js';
 import * as vale    from '../apps/vale.js';
 import * as cryptic from '../apps/cryptic.js';
+import * as links   from '../apps/links.js';
 
 export const APPS = {
   day:     { id:'day',     name:'Day',      icon:'day',      mod:day,     blurb:'Meds, sleep, anchors' },
@@ -25,12 +26,13 @@ export const APPS = {
   ledger:  { id:'ledger',  name:'Money',    icon:'money',    mod:ledger,  blurb:'Budget and the house' },
   vale:    { id:'vale',    name:'Spanish',  icon:'spanish',  mod:vale,    blurb:'From rusty to fluent' },
   cryptic: { id:'cryptic', name:'Cryptic',  icon:'puzzle',   mod:cryptic, blurb:'One clue a day' },
+  links:   { id:'links',   name:'Links',    icon:'links',    mod:links,   blurb:'Four groups of four' },
 };
 
 /* Order is user-editable in Settings. The first four sit in the bottom
    bar, the rest live under More — frequency of use should decide that,
    and only the person using it knows their own. */
-const DEFAULT_ORDER = ['day','fuel','forge','clear','cryptic','shout','ledger','vale'];
+const DEFAULT_ORDER = ['day','fuel','forge','clear','cryptic','links','shout','ledger','vale'];
 export const BAR_SLOTS = 4;
 
 export function appOrder(){

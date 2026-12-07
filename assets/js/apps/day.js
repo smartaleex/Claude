@@ -3,8 +3,9 @@
 
    The rest of Alex HQ is a scoreboard. Scoreboards are motivating when
    you're winning and crushing when you're not, and right now there is a
-   lot going on: a father with cancer, a job he wants out of, holding a
-   family up, bipolar medication, sleep that has come off the rails.
+   lot going on: grieving his dad, the estate and family admin that comes
+   with it, a job he wants out of, bipolar medication, sleep that has come
+   off the rails.
 
    So this app is built to the opposite brief. It asks for less on hard
    days rather than more. It never shows a red number. It has no streak

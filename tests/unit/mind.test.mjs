@@ -67,15 +67,19 @@ ok(!vetJoke('short',[]).ok,'blocks too short');
 ok(vetJoke('I told the clock a joke. It said it was about time.',JOKES).ok,'allows clean new joke');
 
 // the TikTok quotes
-for (const frag of ['empathy rob people','hate the truth','negative thoughts in your head','cold water does not get warmer','Butterflies can’t see','Eventually everyone you love'])
+for (const frag of ['empathy rob people','hate the truth','negative thoughts in your head','cold water does not get warmer','Butterflies can’t see'])
   ok(QUOTES.some(q=>q.t.includes(frag)),'added: '+frag);
-const heavy=QUOTES.find(q=>/Eventually everyone you love/.test(q.t));
-ok(heavy.a.startsWith('Unknown'),'honestly attributed');
-ok(!DAILY.includes(heavy),'never the line of the day');
-for(const fl of [[],['low'],['high'],['mixed'],['shortsleep'],['lowfood']]) ok(quoteWeight(heavy,{flags:fl,mood:fl[0]||'unknown'})===0,'heavy line held back: '+JSON.stringify(fl));
-ok(quoteWeight(heavy,{flags:[],mood:'steady',food:'ok',sleep:'ok'})>0,'shown on a logged steady day');
+// Since his dad died: nothing about a sick parent, the heavy "everyone you love will leave" line is gone,
+// grief lines are in, and the season leans on them every day.
+const all = JSON.stringify([QUOTES, TRUTHS]);
+ok(!/sick|unwell|illness is the first|Eventually everyone you love|You could leave life/.test(all.replace(/illness estimating/g,'')),'no sick-parent or death-of-you lines left');
+const grief = QUOTES.filter(q=>q.tags.includes('grief'));
+ok(grief.length>=8 && grief.every(q=>q.a && !/^Unknown/.test(q.a)),'grief lines, each with a real source: '+grief.length);
+ok(TRUTHS.some(t=>/Lifeline on 13 11 14/.test(t.t)) && TRUTHS.some(t=>/Grief comes in waves/.test(t.t)),'grief truths, with Lifeline');
+const lewis = QUOTES.find(q=>/grief felt so like fear/.test(q.t)), seneca = QUOTES.find(q=>/separate day as a separate life/.test(q.t));
+ok(quoteWeight(lewis,{flags:[]}) > 2*quoteWeight(seneca,{flags:[]}),'the season leans on grief lines on an ordinary day');
+let gHits=0; for(let i=0;i<365;i++){ const d=new Date(Date.UTC(2027,0,1)+i*864e5).toISOString().slice(0,10); if(pickDaily(DAILY,d,{flags:[]}).tags.includes('grief')) gHits++; }
+ok(gHits>60,'grief lines are the line of the day often: '+gHits+' days of 365');
 ok(/Orwell/.test(QUOTES.find(q=>/hate the truth/.test(q.t)).a),'Orwell misattribution flagged');
 ok(QUOTES.length>=60,'quotes '+QUOTES.length);
-let heavyHits=0; for(let i=0;i<2000;i++){const q=choose(QUOTES,{kind:'z'+i,mem:{recent:{},hidden:[]},textOf:q=>q.t,weightOf:q=>quoteWeight(q,{flags:['low'],mood:'low'}),rand:rnd}); if(q===heavy)heavyHits++;}
-ok(heavyHits===0,'never drawn on a low day in 2000 draws');
 done('mind');

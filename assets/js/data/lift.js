@@ -14,9 +14,11 @@
    that reads as advice. A fixed bank can be checked once and trusted.
 
    Nothing in here says "everything happens for a reason", tells you to
-   be grateful, or implies the problem is your attitude. His father has
-   cancer. Some things are just bad, and a line that pretends otherwise
-   does more harm than silence.
+   be grateful, or implies the problem is your attitude. His dad has
+   died. Some things are just bad, and a line that pretends otherwise
+   does more harm than silence. No "he's in a better place", no stages
+   to get through, no timeline. Grief lines say what grief is like and
+   leave it there.
    ============================================================ */
 
 /* Deliberately groan-worthy, and clean: nothing about illness, death,
@@ -101,10 +103,9 @@ export const QUOTES = [
   { t:'To be everywhere is to be nowhere.', a:'Seneca', tags:['restraint','present'], on:'If you are running six things, pick the two that matter this month.' },
   { t:'The mind should be given relaxation. It will rise improved and sharper after a good rest.', a:'Seneca, On Tranquillity of Mind', tags:['rest','restraint'], on:'Rest is part of the work, not a gap in it.' },
   { t:'Confine yourself to the present.', a:'Marcus Aurelius', tags:['present','restraint'] },
-  { t:'You could leave life right now. Let that determine what you do and say and think.', a:'Marcus Aurelius', tags:['perspective','restraint'], on:'Not morbid, clarifying. Most of what you are worried about does not survive that test.' },
   { t:'The soul becomes dyed with the colour of its thoughts.', a:'Marcus Aurelius', tags:['perspective','restraint'] },
   { t:'The impediment to action advances action. What stands in the way becomes the way.', a:'Marcus Aurelius', tags:['effort','endure'], on:'The obstacle is the training, not an interruption to it.' },
-  { t:'Waste no more time arguing what a good man should be. Be one.', a:'Marcus Aurelius', tags:['action','effort'], on:'Applies to bodies, businesses and sons.' },
+  { t:'Waste no more time arguing what a good man should be. Be one.', a:'Marcus Aurelius', tags:['action','effort'], on:'Applies to bodies, businesses and friendships.' },
   { t:'The best revenge is not to be like your enemy.', a:'Marcus Aurelius', tags:['restraint','perspective'], on:'Works on jobs and people who have worn you down.' },
   { t:'Receive without pride, let go without attachment.', a:'Marcus Aurelius', tags:['acceptance','restraint'], on:'Applies to good weeks as much as bad ones.' },
   { t:'Man is disturbed not by things, but by the views he takes of them.', a:'Epictetus', tags:['perspective','restraint'], on:'The gap between the event and your reading of it is the only place you have leverage.' },
@@ -118,7 +119,7 @@ export const QUOTES = [
   { t:'There is a crack in everything. That is how the light gets in.', a:'Leonard Cohen', tags:['acceptance','endure'], on:'Nothing here says the crack is good. Only that it is not the end.' },
   { t:'Life can only be understood backwards; but it must be lived forwards.', a:'Søren Kierkegaard', tags:['patience','present'], on:'You are allowed to not understand this part yet.' },
   { t:'It may be that when we no longer know what to do, we have come to our real work.', a:'Wendell Berry', tags:['acceptance','patience'], on:'Not knowing is a stage, not a failure.' },
-  { t:'God grant me the serenity to accept the things I cannot change, courage to change the things I can, and wisdom to know the difference.', a:'Reinhold Niebuhr', tags:['acceptance','courage'], on:'Your dad’s illness is the first kind. How you show up is the second.' },
+  { t:'God grant me the serenity to accept the things I cannot change, courage to change the things I can, and wisdom to know the difference.', a:'Reinhold Niebuhr', tags:['acceptance','courage'], on:'Losing your dad is the first kind. How you look after yourself through it is the second.' },
   { t:'One cannot think well, love well, sleep well, if one has not dined well.', a:'Virginia Woolf, A Room of One’s Own', tags:['body','rest'], on:'A novelist making the same point your doctor would.' },
   { t:'Almost everything will work again if you unplug it for a few minutes. Including you.', a:'Anne Lamott', tags:['rest','selfcompassion'] },
   { t:'Courage doesn’t always roar. Sometimes it is the quiet voice at the end of the day saying: I will try again tomorrow.', a:'Mary Anne Radmacher', tags:['endure','courage','selfcompassion'], on:'You do not need to feel brave. You need to go again.' },
@@ -144,10 +145,6 @@ export const QUOTES = [
   { t:'You’re so much more than the negative thoughts in your head.', a:'Unknown, from a TikTok post', tags:['selfcompassion','endure','present'], on:'A thought is something you have, not something you are.' },
   { t:'The cold water does not get warmer if you jump late.', a:'Unknown, from a TikTok post', tags:['courage','action'], on:'Waiting does not make the first step easier. It only makes it later.' },
   { t:'Butterflies can’t see their own wings, but everyone still sees their beauty. You are the same.', a:'Unknown, from a TikTok post', tags:['selfcompassion','endure'], on:'Your judgement of yourself is the one reading you cannot trust.' },
-  /* Heavy on purpose. Held back from low, mixed, elevated, short-sleep and
-     under-eating days, and shown only when a steady mood is logged, and from the line of the day: with his father unwell
-     this is a line to meet on a steady day, not to be handed on a bad one. */
-  { t:'Eventually everyone you love will leave you, or you will leave everyone you love.', a:'Unknown, from a TikTok post', tags:['connection','grief','perspective'], avoid:['low','high','mixed','shortsleep','lowfood'], needs:'steady' },
 
   /* Same register, real sources. */
   { t:'Not everything that is faced can be changed, but nothing can be changed until it is faced.', a:'James Baldwin', tags:['courage','acceptance'], on:'Looking at it is the first act, not the whole job.' },
@@ -162,7 +159,22 @@ export const QUOTES = [
   { t:'Be kind, for everyone you meet is fighting a hard battle.', a:'attributed to Ian Maclaren', tags:['connection','selfcompassion'], on:'That includes you.' },
   { t:'You can’t pour from an empty cup.', a:'Unknown', tags:['rest','body','selfcompassion'], on:'Eat, sleep, then help.' },
   { t:'Well done is better than well said.', a:'Benjamin Franklin', tags:['action','effort'] },
+
+  /* ---- Grief. Sources checked; each says what grief is like rather than
+     how to fix it. ---- */
+  { t:'No one ever told me that grief felt so like fear.', a:'C. S. Lewis, A Grief Observed', tags:['grief','acceptance'], on:'Lewis wrote it in the weeks after his wife died. The restlessness is part of it, not a separate problem.' },
+  { t:'Death ends a life, but it does not end a relationship.', a:'Robert Anderson, I Never Sang for My Father', tags:['grief','connection'], on:'A play about a son and his father. You can keep talking to him, arguing with him, laughing at him.' },
+  { t:'Grief is the price we pay for love.', a:'Queen Elizabeth II, 2001', tags:['grief','connection'], on:'It hurts this much because of how much was there.' },
+  { t:'If we love, we grieve. That’s the deal. That’s the pact. Grief and love are forever intertwined.', a:'Nick Cave, The Red Hand Files', tags:['grief','connection','acceptance'], on:'Written by someone who has buried two sons. Not a platitude.' },
+  { t:'Grief turns out to be a place none of us know until we reach it.', a:'Joan Didion, The Year of Magical Thinking', tags:['grief','acceptance'], on:'Nobody prepared you for this because nobody can.' },
+  { t:'You will not “get over” the loss of a loved one; you will learn to live with it.', a:'Elisabeth Kübler-Ross and David Kessler, On Grief and Grieving', tags:['grief','endure','patience'], on:'There is no finish line, so there is nothing to be behind on.' },
+  { t:'Grief does not change you. It reveals you.', a:'John Green, The Fault in Our Stars', tags:['grief','perspective'] },
 ];
+
+/* What this stretch of life is about, applied on top of the mood weights in
+   core/mind.js: lines tagged here come up more, every day, whatever the
+   log says. Change it when the season changes. */
+export const SEASON = { grief: 3, connection: 1.6, selfcompassion: 1.4, rest: 1.3, effort: 0.7, action: 0.7 };
 
 /* Kept under the old names for the things that import them. */
 export const LINES = QUOTES;
@@ -177,14 +189,22 @@ export const DAILY = QUOTES.filter(q => q.on);
    makes this feel like it is paying attention. */
 export const TRUTHS = [
   { t:'A mood episode lies to you about how long it will last. It always feels permanent from the inside. It never is.' },
-  { t:'You are not lacking discipline. You are running a nervous system on too little sleep and not enough food while your dad is sick. Anyone would be struggling.' },
+  { t:'You are not lacking discipline. You are running a nervous system on too little sleep and not enough food while grieving your dad. Anyone would be struggling.' },
   { t:'Forgetting things is a symptom, not a character flaw. Working memory is one of the first things to go when you are depleted.' },
   { t:'You went to the gym. In a stretch like this, that is not nothing. That is the hardest one to keep and you kept it.' },
   { t:'Your judgement about yourself is the least reliable instrument you own right now. Trust the log, not the feeling.' },
   { t:'The standard is not "handling it well". The standard is "still here, still taking the meds". You are meeting it.' },
   { t:'Three days of doing very little is not a relapse. It is three days.' },
   { t:'You do not have to feel better to do the next small thing. Doing the next small thing is usually what makes you feel better, in that order.' },
-  { t:'Caring for a parent who is unwell is genuinely one of the hardest things a person does. It is not supposed to feel manageable.' },
+  { t:'Losing a parent is one of the hardest things a person goes through. It is not supposed to feel manageable.' },
+  { t:'Grief is not a project with a finish date. There is no schedule you are behind on.' },
+  { t:'Grief comes in waves. A decent day followed by a flattening one is not going backwards. That is how it works.' },
+  { t:'Grief is physically exhausting. Foggy, flat, starving or not hungry at all: that is the body doing grief, not you failing.' },
+  { t:'Sorting out a parent’s affairs while grieving is two hard jobs at once. One admin thing a day is enough. The rest can wait.' },
+  { t:'Relief, anger, numbness, guilt, laughing at the wrong moment. All of it shows up, and none of it says anything bad about you.' },
+  { t:'People often go quiet around grief because they are scared of upsetting you. Say his name first and most of them will follow.' },
+  { t:'A loss this big can shake a stable mood. Keep meds, sleep and meals boringly regular, and make sure your doctor knows what has happened.' },
+  { t:'If it gets so heavy you cannot see a way through, tell someone today: your GP, someone close, or Lifeline on 13 11 14, any hour.' },
   { t:'Nobody is keeping the scorecard you think they are keeping.' },
   { t:'If you are wondering whether to ring your doctor, that is usually the answer.' },
 

@@ -307,6 +307,7 @@ SKINS = {
       'ledger':  ('#4A6A0B', '#CDED74'),
       'vale':    ('#A3336C', '#F09AC8'),
       'cryptic': ('#0F6A84', '#8ED6EE'),
+      'links':   ('#4A6A0B', '#CDED74'),
     },
     shared={
       'f-display': "'Archivo','Arial Black','Helvetica Neue',Arial,sans-serif",

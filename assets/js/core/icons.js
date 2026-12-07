@@ -37,6 +37,8 @@ const P = {
   spanish: '<path d="M3.5 8.5a3 3 0 0 1 3-3h7a3 3 0 0 1 3 3v3a3 3 0 0 1-3 3H8l-4.5 3z"/><path d="M17.5 9.5h.5a3 3 0 0 1 3 3v2.5a3 3 0 0 1-2 2.8V21l-3-2.5"/>',
 
   /* Grid — the daily puzzle. */
+  /* Links — four tiles, one group picked out. */
+  links: '<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2" fill="currentColor"/>',
   puzzle: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M9.17 3.5v17M14.83 3.5v17M3.5 9.17h17M3.5 14.83h17"/>',
 
   /* Sliders. */

@@ -292,6 +292,8 @@ function bindHome(view){
     'fuel-snap': () => navigate('fuel', 'snap'),
     'cryptic-go': () => navigate('cryptic'),
     'cryptic-practice': () => navigate('cryptic', 'practice'),
+    'links-go': () => navigate('links'),
+    'links-practice': () => navigate('links', 'practice'),
     lift: () => openLift('joke'),
     daily: () => openLift('line'),
 

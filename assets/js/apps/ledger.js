@@ -852,7 +852,7 @@ function editIncome(inc){
     <h2>${isNew ? 'Add income' : 'Edit income'}</h2>
     <p class="sub">Take-home, after tax. Add a separate line for anything irregular — family help, side work.</p>
     <label class="label">What is it</label>
-    <input class="input" id="i-name" value="${esc(d.name)}" placeholder="Salary, from Mum & Dad, freelance…">
+    <input class="input" id="i-name" value="${esc(d.name)}" placeholder="Salary, freelance, a refund…">
     <div class="grid2" style="margin-top:12px">
       <div><label class="label">Amount</label>
         <input class="input" type="number" inputmode="decimal" id="i-amt" value="${d.amount||''}" placeholder="0"></div>

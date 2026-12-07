@@ -1079,3 +1079,7 @@
 [data-skin="afterglow"][data-app="cryptic"][data-theme="dark"]{ --accent-1:#8ED6EE; --tile-fg:#8ED6EE; }
 @media (prefers-color-scheme: dark){ [data-skin="afterglow"][data-app="cryptic"][data-theme="auto"]{ --accent-1:#8ED6EE; --tile-fg:#8ED6EE; } }
 @media (prefers-color-scheme: light){ [data-skin="afterglow"][data-app="cryptic"][data-theme="auto"]{ --accent-1:#0F6A84; --tile-fg:#0F6A84; } }
+[data-skin="afterglow"][data-app="links"]:not([data-theme="dark"]):not([data-theme="auto"]){ --accent-1:#4A6A0B; --tile-fg:#4A6A0B; }
+[data-skin="afterglow"][data-app="links"][data-theme="dark"]{ --accent-1:#CDED74; --tile-fg:#CDED74; }
+@media (prefers-color-scheme: dark){ [data-skin="afterglow"][data-app="links"][data-theme="auto"]{ --accent-1:#CDED74; --tile-fg:#CDED74; } }
+@media (prefers-color-scheme: light){ [data-skin="afterglow"][data-app="links"][data-theme="auto"]{ --accent-1:#4A6A0B; --tile-fg:#4A6A0B; } }

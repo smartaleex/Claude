@@ -721,3 +721,27 @@ canvas{ display:block; }
   background:var(--accent-1); box-shadow:0 0 14px var(--accent-1); animation:scanline 1.4s ease-in-out infinite alternate; }
 @keyframes scanline{ from{ transform:translateY(-38px); } to{ transform:translateY(38px); } }
 @media (prefers-reduced-motion:reduce){ .scan-line{ animation:none; } }
+
+/* Links (apps/links.js): four groups of four. Group colours come from the skin's
+   own hues, mixed into the surface so the ink stays readable in every skin. */
+.lk-board{ display:grid; gap:7px; }
+.lk-board.shake{ animation:cxshake .42s cubic-bezier(.36,.07,.19,.97); }
+.lk-grid{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; }
+.lk-tile{ min-height:64px; padding:6px 3px; border:0; border-radius:var(--r-sm); background:var(--surface-2); color:var(--ink);
+  font-family:var(--f-body); font-weight:800; font-size:14px; letter-spacing:.01em; line-height:1.15; overflow-wrap:break-word;
+  cursor:pointer; transition:transform .12s var(--ease); -webkit-tap-highlight-color:transparent; }
+.lk-tile.sm{ font-size:12.5px; } .lk-tile.xs{ font-size:10.5px; letter-spacing:0; } .lk-tile.xxs{ font-size:9.2px; letter-spacing:-.01em; }
+.lk-tile:active{ transform:scale(.96); }
+.lk-tile.on{ background:var(--ink); color:var(--bg); }
+.lk-group{ --lk:var(--warn); display:grid; gap:3px; min-height:64px; align-content:center; text-align:center; padding:10px 12px;
+  border-radius:var(--r-sm); background:color-mix(in srgb, var(--lk) 34%, var(--surface)); color:var(--ink);
+  border:1px solid color-mix(in srgb, var(--lk) 60%, transparent); animation:in .3s var(--ease) both; }
+.lk-group b{ font-family:var(--f-display); font-stretch:var(--st-label, 100%); font-size:14px; text-transform:uppercase; letter-spacing:.03em; }
+.lk-group span{ font-size:13px; }
+.lk-group.missed{ opacity:.82; }
+.lk-g1{ --lk:var(--warn); } .lk-g2{ --lk:var(--good); } .lk-g3{ --lk:var(--hue-3); } .lk-g4{ --lk:var(--hue-4); }
+.lk-dot{ width:11px; height:11px; border-radius:50%; background:var(--ink); opacity:.8; transition:opacity .2s, transform .2s; }
+.lk-dot.gone{ opacity:.15; transform:scale(.75); }
+.lk-msg{ min-height:22px; text-align:center; font-weight:700; font-size:14px; margin:4px 0 10px; }
+.lk-share{ margin:12px 0; font-size:22px; line-height:1.15; letter-spacing:2px; }
+@media (prefers-reduced-motion:reduce){ .lk-board.shake, .lk-group{ animation:none; } }
