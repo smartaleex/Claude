@@ -5,7 +5,7 @@ import { PUZZLES, dailyIndex } from '../../assets/js/data/links.js';
 import { normalise } from '../../assets/js/core/links.js';
 
 const { b, p, errs, url } = await launch();
-await open(p, url, {});
+await open(p, url, { 'alexhq:links': { plays: {}, practice: null, practiced: {}, aiBank: [], perf: [], levelPref: '1' } });
 const dayKey = await p.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
 const pz = normalise(PUZZLES[dailyIndex(dayKey)]);
 await go(p, 'links', 700);
@@ -53,6 +53,26 @@ const prac = await tiles();
 ok(!pz.groups[0].words.every(w => prac.includes(w)), 'and not today’s puzzle');
 await tapEl(p, '[data-act="lktab"][data-v="today"]'); await p.waitForTimeout(300);
 ok(/Got all four/.test(await view()), 'today is still done');
+
+// levels: Expert plays by its own rules, with its own bank
+await tapEl(p, '[data-act="lktab"][data-v="practice"]'); await p.waitForTimeout(300);
+await tapEl(p, '[data-act="lklevel"][data-v="3"]'); await p.waitForTimeout(400);
+t = await view();
+ok(/Practice · Expert/.test(t) && (await p.$$('.lk-dot')).length === 3, 'Expert practice: three mistakes allowed');
+const ex = await tiles();
+const { EXPERT } = await import('../../assets/js/data/links-hard.js');
+const xp = EXPERT.map(normalise).find(q => q.groups.flatMap(g => g.words).every(w => ex.includes(w)));
+ok(!!xp, 'from the Expert bank: ' + (xp?.groups[3].name || '?'));
+await pick([xp.groups[0].words[0], xp.groups[0].words[1], xp.groups[0].words[2], xp.groups[1].words[0]]);
+await tapEl(p, '[data-act="lksubmit"]'); await p.waitForTimeout(300);
+ok(/Not a group/.test(await view()) && !/One away/.test(await view()), 'no "one away" at Expert');
+await tapEl(p, '[data-act="lkhint"]'); await p.waitForTimeout(300);
+ok(new RegExp('One group is\\s+' + xp.groups[0].name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(await view()), 'a hint names the most direct group');
+ok(!(await p.$('[data-act="lkhint"]')), 'one hint at Expert, then the button goes');
+await tapEl(p, '[data-act="lkclear"]');
+await pick(xp.groups[3].words); await tapEl(p, '[data-act="lksubmit"]'); await p.waitForTimeout(300);
+ok(xp.groups[3].why && (await view()).includes(xp.groups[3].why), 'a wordplay group explains itself once solved');
+ok(/Auto · Hard/.test(await view()), 'Auto shows the level it would pick');
 
 // HQ shows it
 await go(p, 'home', 700);

@@ -8,6 +8,16 @@
    ============================================================ */
 
 export const MAX_MISTAKES = 4;
+
+/* Three levels, as in Cryptic. Expert is not just harder puzzles: one fewer
+   mistake, and no "one away" to steer by. */
+export const LEVELS = { 1: 'Standard', 2: 'Hard', 3: 'Expert' };
+export const RULES = {
+  1: { mistakes: 4, oneAway: true, hints: 2 },
+  2: { mistakes: 4, oneAway: true, hints: 2 },
+  3: { mistakes: 3, oneAway: false, hints: 1 },
+};
+export const rulesFor = level => RULES[level] || RULES[1];
 export const LEVEL_EMOJI = { 1: '🟨', 2: '🟩', 3: '🟦', 4: '🟪' };
 export const LEVEL_NAME = { 1: 'Straightforward', 2: 'Fair', 3: 'Tricky', 4: 'Devious' };
 
@@ -15,7 +25,7 @@ const W = s => String(s || '').toUpperCase().replace(/[’']/g, '').replace(/\s+
 
 /** Tidy a puzzle: uppercase words, groups in level order. */
 export function normalise(p){
-  return { ...p, groups: (p.groups || []).map((g, i) => ({ name: String(g.name || '').trim(), level: +g.level || i + 1, words: (g.words || []).map(W) }))
+  return { ...p, groups: (p.groups || []).map((g, i) => ({ name: String(g.name || '').trim(), level: +g.level || i + 1, words: (g.words || []).map(W), ...(g.why ? { why: String(g.why) } : {}) }))
     .sort((a, b) => a.level - b.level) };
 }
 
@@ -50,7 +60,7 @@ export function shuffle(arr, seed = Math.random() * 2 ** 32){
   return out;
 }
 
-export const newState = () => ({ solved: [], guesses: [], mistakes: 0, done: false, won: false });
+export const newState = (level = 1) => ({ level, solved: [], guesses: [], mistakes: 0, hints: [], done: false, won: false });
 export const levelOf = (p, word) => p.groups.find(g => g.words.includes(W(word)))?.level || 0;
 
 /** The words still on the board, in a given order. */
@@ -71,14 +81,37 @@ export function guess(p, state, picks){
     return { state: s, result: 'correct', group: hit };
   }
   s.mistakes = state.mistakes + 1;
+  const rules = rulesFor(state.level);
   const best = Math.max(...p.groups.map(g => ws.filter(w => g.words.includes(w)).length));
-  if (s.mistakes >= MAX_MISTAKES){ s.done = true; s.won = false; }
-  return { state: s, result: best === 3 ? 'oneaway' : 'wrong' };
+  if (s.mistakes >= rules.mistakes){ s.done = true; s.won = false; }
+  return { state: s, result: best === 3 && rules.oneAway ? 'oneaway' : 'wrong' };
+}
+
+/** A hint: the theme of the most direct group not yet found or hinted. null if none are left. */
+export function hint(p, state){
+  const rules = rulesFor(state.level);
+  if (state.done || (state.hints || []).length >= rules.hints) return null;
+  const g = p.groups.find(x => !state.solved.includes(x.level) && !(state.hints || []).includes(x.level));
+  if (!g) return null;
+  return { state: { ...state, hints: [...(state.hints || []), g.level] }, group: g };
+}
+
+/** Auto level from recent games: step up after clean wins, down after losses. Starts at Hard. */
+export function recommendLevel(perf, start = 2){
+  const recent = (perf || []).slice(-6);
+  if (recent.length < 3) return start;
+  const cur = Math.round(recent.reduce((n, r) => n + (r.level || start), 0) / recent.length) || start;
+  const clean = recent.filter(r => r.won && r.mistakes <= 1 && !r.hints).length;
+  const lost = recent.filter(r => !r.won).length;
+  if (clean >= 4 && lost === 0) return Math.min(3, cur + 1);
+  if (lost >= 3) return Math.max(1, cur - 1);
+  return cur;
 }
 
 /** The result as squares, one row per guess. */
 export function shareText(p, state, title){
   const rows = state.guesses.map(g => g.map(w => LEVEL_EMOJI[levelOf(p, w)] || '⬜').join(''));
   const verdict = state.won ? (state.mistakes ? `Solved, ${state.mistakes} mistake${state.mistakes === 1 ? '' : 's'}` : 'Solved, no mistakes') : 'Out of mistakes';
-  return `${title}\n${verdict}\n${rows.join('\n')}`;
+  const extra = [LEVELS[state.level] || '', state.hints?.length ? `${state.hints.length} hint${state.hints.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
+  return `${title}${extra ? ` (${extra})` : ''}\n${verdict}\n${rows.join('\n')}`;
 }

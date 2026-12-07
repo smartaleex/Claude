@@ -1,7 +1,9 @@
 /* Links: every puzzle in the bank is well formed, and the rules hold. */
 import { ok, done } from '../lib.mjs';
 import { PUZZLES, dailyIndex, dailyNumber } from '../../assets/js/data/links.js';
-import { normalise, validate, newState, guess, remaining, shuffle, shareText, MAX_MISTAKES } from '../../assets/js/core/links.js';
+import { normalise, validate, newState, guess, remaining, shuffle, shareText, MAX_MISTAKES, hint, recommendLevel, rulesFor } from '../../assets/js/core/links.js';
+import { HARD, EXPERT } from '../../assets/js/data/links-hard.js';
+import { checkSetter } from '../../assets/js/core/links-ai.js';
 
 ok(PUZZLES.length >= 24, `${PUZZLES.length} puzzles in the bank`);
 const seen = new Set();
@@ -52,5 +54,58 @@ ok(/repeated: LIME/.test(validate(dupe).errors.join()), 'a word in two groups: r
 const tell = normalise({ groups: p.groups.map((g, i) => i === 3 ? { ...g, name: 'Words with BEARD in', words: g.words } : g) });
 ok(/gives away/.test(validate(tell).errors.join()), 'a group that names its own word: rejected');
 ok(JSON.stringify(shuffle([1, 2, 3, 4, 5], 7)) === JSON.stringify(shuffle([1, 2, 3, 4, 5], 7)), 'shuffle repeats for a seed');
+
+// ---- Hard and Expert banks
+for (const [name, bank, min] of [['Hard', HARD, 10], ['Expert', EXPERT, 6]]){
+  ok(bank.length >= min, `${bank.length} ${name} puzzles`);
+  for (const [i, raw] of bank.entries()){
+    const q = normalise(raw), v = validate(q);
+    ok(v.ok, `${name} ${i + 1} (${q.groups[0].name}) is well formed ${v.errors.join('; ')}`);
+    ok(q.groups.filter(g => g.why).length >= 1, `${name} ${i + 1} explains its sneaky groups`);
+  }
+}
+const allNames = [...PUZZLES, ...HARD, ...EXPERT].map(x => normalise(x).groups.map(g => g.name).join('|'));
+ok(new Set(allNames).size === allNames.length, 'no puzzle repeated across levels');
+ok(![...HARD, ...EXPERT].some(x => x.groups.some(g => grim.test(g.name.toUpperCase()) || g.words.some(w => grim.test(w)))), 'nothing grim in the hard banks either');
+ok(normalise(HARD[1]).groups[2].why === 'I, Q, Y and R.', 'explanations survive normalise');
+
+// ---- Expert rules
+const e = normalise(EXPERT[0]);
+let x = newState(3);
+x = guess(e, x, [e.groups[0].words[0], e.groups[0].words[1], e.groups[0].words[2], e.groups[1].words[0]]).state;
+ok(x.mistakes === 1, 'Expert: a wrong guess is a mistake');
+const r1 = guess(normalise(EXPERT[0]), newState(3), [e.groups[0].words[0], e.groups[0].words[1], e.groups[0].words[2], e.groups[1].words[0]]);
+ok(r1.result === 'wrong', 'Expert: three of four does not say "one away"');
+const r2 = guess(e, newState(2), [e.groups[0].words[0], e.groups[0].words[1], e.groups[0].words[2], e.groups[1].words[0]]);
+ok(r2.result === 'oneaway', 'Hard still does');
+for (const w of [[e.groups[0].words[0], e.groups[1].words[0], e.groups[2].words[0], e.groups[3].words[0]], [e.groups[0].words[1], e.groups[1].words[1], e.groups[2].words[1], e.groups[3].words[1]]]) x = guess(e, x, w).state;
+ok(x.done && !x.won && x.mistakes === 3, 'Expert ends at three mistakes');
+ok(rulesFor(1).mistakes === 4 && rulesFor(3).hints === 1, 'rules per level');
+
+// ---- hints
+let h = newState(2);
+const h1 = hint(e, h); h = h1.state;
+ok(h1.group.level === 1 && h.hints.join() === '1', 'a hint names the most direct group');
+ok(hint(e, h).group.level === 2, 'the next one, the next group');
+h = hint(e, h).state;
+ok(hint(e, h) === null, 'two hints at Hard, then no more');
+ok(hint(e, newState(3)).state.hints.length === 1 && hint(e, hint(e, newState(3)).state) === null, 'one at Expert');
+const solvedFirst = guess(e, newState(2), e.groups[0].words).state;
+ok(hint(e, solvedFirst).group.level === 2, 'a solved group is skipped');
+ok(/Hard · 1 hint/.test(shareText(e, { ...guess(e, hint(e, newState(2)).state, e.groups[0].words).state }, 'Links #9')), 'hints show in the share text');
+
+// ---- auto level
+ok(recommendLevel([]) === 2, 'starts at Hard');
+const win = l => ({ level: l, won: true, mistakes: 0, hints: 0 }), loss = l => ({ level: l, won: false, mistakes: 4, hints: 0 });
+ok(recommendLevel([win(2), win(2), win(2), win(2)]) === 3, 'four clean wins at Hard: Expert');
+ok(recommendLevel([win(3), win(3), win(3), win(3), win(3)]) === 3, 'and it tops out');
+ok(recommendLevel([loss(3), loss(3), win(3), loss(3)]) === 2, 'three losses: back down');
+ok(recommendLevel([win(2), { ...win(2), hints: 1 }, win(2), { ...win(2), mistakes: 2 }]) === 2, 'wins with hints or two mistakes do not count as clean');
+
+// ---- the AI setter's declared herrings are checked by code
+const good = { ...EXPERT[0], herrings: [{ word: 'BEAR', also_fits: 'animals' }, { word: 'MARSUPIAL', also_fits: 'animals' }, { word: 'ELEPHANT', also_fits: 'animals' }, { word: 'CAR', also_fits: 'trunk' }] };
+ok(!checkSetter(good, 3).errors.length, 'four real herrings pass at Expert');
+ok(/at least 4 herrings/.test(checkSetter({ ...good, herrings: good.herrings.slice(0, 2) }, 3).errors.join()), 'too few: rejected');
+ok(/has 3/.test(checkSetter({ ...good, herrings: [...good.herrings.slice(0, 3), { word: 'NOT IN IT', also_fits: 'x' }] }, 3).errors.join()), 'a herring that is not in the puzzle does not count');
 
 done('links');

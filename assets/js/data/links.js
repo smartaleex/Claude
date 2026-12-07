@@ -139,10 +139,10 @@ export const PUZZLES = [
 
 /** Today's puzzle: walk the bank day by day from a fixed start, so it is the same puzzle all day. */
 export const START = Date.UTC(2026, 11, 1);
-export function dailyIndex(dayKey){
+export function dailyIndex(dayKey, size = PUZZLES.length){
   const [y, m, d] = String(dayKey).split('-').map(Number);
   const n = Math.floor((Date.UTC(y, m - 1, d) - START) / 864e5);
-  return ((n % PUZZLES.length) + PUZZLES.length) % PUZZLES.length;
+  return ((n % size) + size) % size;
 }
 export const dailyNumber = dayKey => {
   const [y, m, d] = String(dayKey).split('-').map(Number);

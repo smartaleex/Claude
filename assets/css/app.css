@@ -739,6 +739,8 @@ canvas{ display:block; }
 .lk-group b{ font-family:var(--f-display); font-stretch:var(--st-label, 100%); font-size:14px; text-transform:uppercase; letter-spacing:.03em; }
 .lk-group span{ font-size:13px; }
 .lk-group.missed{ opacity:.82; }
+.lk-group i{ font-style:normal; font-size:11.5px; opacity:.78; line-height:1.4; margin-top:2px; }
+.lk-hints{ display:grid; gap:4px; margin-bottom:9px; font-size:14px; }
 .lk-g1{ --lk:var(--warn); } .lk-g2{ --lk:var(--good); } .lk-g3{ --lk:var(--hue-3); } .lk-g4{ --lk:var(--hue-4); }
 .lk-dot{ width:11px; height:11px; border-radius:50%; background:var(--ink); opacity:.8; transition:opacity .2s, transform .2s; }
 .lk-dot.gone{ opacity:.15; transform:scale(.75); }

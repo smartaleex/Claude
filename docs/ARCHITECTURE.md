@@ -166,7 +166,8 @@ that module's `actions`.
 | A form diagram is wrong or missing | `core/form.js` (`RULES` name to movement, `POSES` the two key positions) | `tests/unit/form.test.mjs` checks every library exercise has one |
 | The muscle map shades the wrong place | `core/musclemap.js` (`REGIONS`, `MERGED`), `core/anatomy.js` (region names), `data/workouts.js` (`MUSCLE_RULES`) | |
 | A meal's numbers are off, or the wrong source is used | `core/food-ai.js` (`mealPrompt`, `resolveItems`), `core/foodlib.js` (`checkMacros`, `matchScore`) | `apps/fuel-ai.js` |
-| A Links puzzle has two answers or a bad group | `data/links.js` (the bank, herrings noted per puzzle) | AI ones: `core/links-ai.js` prompt, `core/links.js` `validate` |
+| A Links puzzle has two answers or a bad group | `data/links.js` (Standard), `data/links-hard.js` (Hard, Expert); herrings noted per puzzle | AI ones: `core/links-ai.js` (setter, then breaker pass), `core/links.js` `validate` |
+| Links levels feel wrong | `core/links.js` (`RULES`, `recommendLevel`) | |
 | A quote or truth reads wrong for where he is right now | `data/lift.js` (`QUOTES`, `TRUTHS`, `SEASON`) | weights in `core/mind.js` |
 | A barcode is not found or reads wrong | `apps/fuel-scan.js` (`lookup`), `core/foodlib.js` (`offToFood`, `eanValid`) | the scanner is `assets/vendor/zxing.min.js`, loaded only when scanning |
 | A photo is tagged with the wrong session, or the pump note reads wrong | `core/pump.js` (`sessionBefore`, `pumpedAreas`, `PUMP_RULE`) | `apps/forge/photo-tags.js` |
