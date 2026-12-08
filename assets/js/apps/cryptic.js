@@ -21,8 +21,7 @@
 
 import { Slice, today, shiftDay, fmtDayShort } from '../core/store.js';
 import {
-  esc, num, toast, bindActions, empty, stat, haptic, openSheet, closeSheet, holdScroll,
-} from '../core/ui.js';
+  esc, num, toast, bindActions, empty, stat, haptic, openSheet, closeSheet, paintApp } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { ALL, DEVICES, SHORTHAND, clueFor } from '../data/cryptic.js';
 import { levelOf, recommendLevel } from '../data/cryptic-verify.js';
@@ -187,7 +186,7 @@ function paintView(){
    the top — which is what happened every time a set or a number was
    logged. Capture the offset, repaint, put it back. */
 function render(){
-  holdScroll(paintView);
+  paintApp('cryptic', paintView);
 }
 
 /* ---------------- the clue ---------------- */

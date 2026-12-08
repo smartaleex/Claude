@@ -32,8 +32,7 @@ import { medStore, slotsFor, fmtShort, slotText } from '../core/meds.js';
 import { openMedSchedule } from './day-meds.js';
 import {
   esc, toast, openSheet, closeSheet, sheetVal, sheetNum,
-  bindActions, stat, haptic, holdScroll, copyText,
-} from '../core/ui.js';
+  bindActions, stat, haptic, copyText, paintApp } from '../core/ui.js';
 /* Scratchies: loaded on first use so a tool never waits on them. */
 const earn = src => import('../shell/scratchies.js').then(m => m.earnScratch(src)).catch(() => {});
 
@@ -311,7 +310,7 @@ function paintView(){
    the top — which is what happened every time a set or a number was
    logged. Capture the offset, repaint, put it back. */
 function render(){
-  holdScroll(paintView);
+  paintApp('day', paintView);
 }
 
 /* ---------------- today ---------------- */

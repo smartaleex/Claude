@@ -19,7 +19,7 @@ function ac(){
       if (!AC) return null;
       ctx = new AC();
     }
-    if (ctx.state === 'suspended') ctx.resume();
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});   // Safari refuses outside a tap; a refusal is not an error
     return ctx;
   }catch{ return null; }
 }

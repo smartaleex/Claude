@@ -135,7 +135,8 @@ export function editSet(key, i, exName){
   const save = all => {
     const w = toKg(buf);
     store.update(s => {
-      const arr = s.sessions[s.activeId].sets[key];
+      const arr = s.sessions[s.activeId]?.sets?.[key];
+      if (!arr) return;   // the session ended while the pad was open
       if (all) arr.forEach((_, j) => { arr[j] = { w }; }); else arr[i] = { w };
       if (w != null) s.lastByEx[exName] = { w };
     });

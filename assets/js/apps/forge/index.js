@@ -5,7 +5,7 @@
    docs/ARCHITECTURE.md.
    ============================================================ */
 
-import { esc, holdScroll, bindActions } from '../../core/ui.js';
+import { esc, bindActions, paintApp } from '../../core/ui.js';
 import { icon } from '../../core/icons.js';
 import { sessionMinutes } from '../../data/workouts.js';
 import * as timer from '../../core/timer.js';
@@ -106,7 +106,7 @@ function paintView(){
    same height for a frame, so the scroll position survives (see core/ui.js).
    If drawing throws, show the snag card instead of leaving a frozen page. */
 function renderNow(){
-  try{ holdScroll(paintView); }
+  try{ paintApp('forge', paintView); }
   catch (e){ console.error(e); snag(e); }
 }
 setRenderer(renderNow);

@@ -15,8 +15,7 @@ import { Slice, uid } from '../core/store.js';
 import { ask } from '../core/ai.js';
 import {
   esc, money, round, toast, openSheet, closeSheet, sheetVal, sheetNum,
-  bindActions, empty, holdScroll,
-} from '../core/ui.js';
+  bindActions, empty, paintApp } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 
 const DEFAULT_BANKS = ['CommBank', 'Up', 'NAB', 'UBank', 'ING'];
@@ -215,7 +214,7 @@ function paintView(){
    the top — which is what happened every time a set or a number was
    logged. Capture the offset, repaint, put it back. */
 function render(){
-  holdScroll(paintView);
+  paintApp('ledger', paintView);
 }
 
 /* ---------------- plan (the money flow) ---------------- */

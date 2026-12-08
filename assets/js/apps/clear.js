@@ -13,8 +13,7 @@
 import { Slice, today, dayKey, keyToDate, daysBetween, shiftDay, lastNDays, uid, fmtTime } from '../core/store.js';
 import {
   esc, num, toast, openSheet, closeSheet, sheetVal, sheetNum,
-  bindActions, empty, stat, haptic, barChart, tok, holdScroll,
-} from '../core/ui.js';
+  bindActions, empty, stat, haptic, barChart, tok, paintApp } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 
 const store = new Slice('clear', {
@@ -214,7 +213,7 @@ function paintView(){
    the top — which is what happened every time a set or a number was
    logged. Capture the offset, repaint, put it back. */
 function render(){
-  holdScroll(paintView);
+  paintApp('clear', paintView);
 }
 
 /* ---------------- today ---------------- */
@@ -457,7 +456,7 @@ function openTag(id){
     pick: d => {
       store.update(s => {
         const x = s.logs.find(y => y.id === id);
-        x.tag = x.tag === d.t ? null : d.t;
+        if (x) x.tag = x.tag === d.t ? null : d.t;
       });
       closeSheet(); render();
     },

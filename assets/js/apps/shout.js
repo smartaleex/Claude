@@ -14,8 +14,7 @@ import { Slice, today, daysBetween, uid, fmtDayShort, shiftDay } from '../core/s
 import { ask } from '../core/ai.js';
 import {
   esc, toast, openSheet, closeSheet, sheetVal, bindActions,
-  empty, stat, haptic, avatarStyle, initials, num, holdScroll, copyText,
-} from '../core/ui.js';
+  empty, stat, haptic, avatarStyle, initials, num, copyText, paintApp } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { layoutOrbit, RING } from '../core/orbit.js';
 
@@ -114,7 +113,7 @@ function paintView(){
    the top — which is what happened every time a set or a number was
    logged. Capture the offset, repaint, put it back. */
 function render(){
-  holdScroll(paintView);
+  paintApp('shout', paintView);
 }
 
 /* ---------------- orbit ----------------
@@ -358,7 +357,7 @@ function openMate(id){
   bindActions(document.querySelector('.sheet'), {
     close: closeSheet,
     sawthem: () => {
-      store.update(s => { s.mates.find(x => x.id === id).lastSeen = today(); });
+      store.update(s => { const x = s.mates.find(y => y.id === id); if (x) x.lastSeen = today(); });
       closeSheet(); haptic(); toast(`Logged — ${m.name} ✓`); render();
     },
     edit: () => { closeSheet(); setTimeout(() => editMate(m), 200); },
@@ -531,7 +530,7 @@ function currentSheetHandlers(m){
   return {
     close: closeSheet,
     sawthem: () => {
-      store.update(s => { s.mates.find(x => x.id === m.id).lastSeen = today(); });
+      store.update(s => { const x = s.mates.find(y => y.id === m.id); if (x) x.lastSeen = today(); });
       closeSheet(); haptic(); toast(`Logged — ${m.name} ✓`); render();
     },
     edit: () => { closeSheet(); setTimeout(() => editMate(m), 200); },

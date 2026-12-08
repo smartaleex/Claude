@@ -15,7 +15,7 @@
    ============================================================ */
 
 import { Slice, today, shiftDay } from '../core/store.js';
-import { esc, toast, bindActions, haptic, holdScroll } from '../core/ui.js';
+import { esc, toast, bindActions, haptic, paintApp } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { aiStatus } from '../core/ai.js';
 import { PUZZLES, dailyIndex, dailyNumber } from '../data/links.js';
@@ -131,7 +131,7 @@ export async function mount(el, sub){
   render();
 }
 
-function render(){ holdScroll(paint); }
+function render(){ paintApp('links', paint); }
 
 function paint(){
   const { puzzle, state, key } = current();

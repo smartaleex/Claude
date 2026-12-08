@@ -22,18 +22,21 @@
 
 import { Slice } from './store.js';
 
-/* Models to try, cheapest/fastest first. A 429 on the very first call of
-   the day is not rate limiting — it means that model has zero free-tier
-   allowance in the user's Google project, which varies by project and
-   changes over time. So treat 429 and 404 as "try the next model" rather
-   than as fatal, and remember whichever one works. */
+/* Models to try when Google's own list cannot be read. Google retires models every
+   few months (2.0 Flash went in June 2026, 2.5 is closed to new users), so the app
+   normally asks Google which models this key can use (liveModels) and keeps that
+   list for a few days. This is only the fallback, newest stable first. */
 export const MODEL_CHAIN = [
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
   'gemini-flash-latest',
+  'gemini-flash-lite-latest',
+  'gemini-3.1-flash-lite',
+  'gemini-2.5-flash',
   'gemini-2.5-flash-lite',
-  'gemini-2.0-flash-lite',
 ];
+const LIST_TTL = 3 * 864e5;
 
 const settings = new Slice('settings', {
   geminiKey: '',
@@ -42,16 +45,59 @@ const settings = new Slice('settings', {
   callCount: 0,
   lastCallDay: '',
   tabOrder: null,     // null = registry default; see appOrder() in main.js
+  models: [],         // what Google said this key can use, best first
+  modelsAt: 0,
 });
 
 export function setTabOrder(order){ settings.update(s => { s.tabOrder = order; }); }
 
 export function setModel(m){ settings.update(s => { s.model = m || ''; }); }
 
-/** Preferred model first, then the rest of the chain as fallbacks. */
+/** Preferred model first, then the live list (or the built-in chain) as fallbacks. */
 function modelOrder(){
-  const pref = settings.get()?.model;
-  return pref ? [pref, ...MODEL_CHAIN.filter(m => m !== pref)] : [...MODEL_CHAIN];
+  const s = settings.get() || {};
+  const base = s.models?.length ? s.models : MODEL_CHAIN;
+  const pref = s.model;
+  return pref ? [pref, ...base.filter(m => m !== pref)] : [...base];
+}
+
+/* Text models only, from Google's list: Flash and Flash-Lite, plus the -latest aliases.
+   Leaves out speech, live, image, audio and the other specialist models. */
+const TEXT_MODEL = /^gemini-(?:(\d+(?:\.\d+)?)-flash(-lite)?(-preview(?:-[\w-]+)?)?|flash(-lite)?-latest)$/;
+export function rankModels(names){
+  const seen = new Set(), rows = [];
+  for (const raw of names){
+    const n = String(raw).replace(/^models\//, '');
+    const m = TEXT_MODEL.exec(n);
+    if (!m || seen.has(n)) continue;
+    seen.add(n);
+    const latest = !m[1];
+    rows.push({ n, v: latest ? 0 : parseFloat(m[1]), lite: !!(m[2] || m[4]), preview: !!m[3], latest });
+  }
+  // Stable Flash (newest first), stable Flash-Lite, the -latest aliases, then previews.
+  const rank = r => (r.preview ? 3 : r.latest ? 2 : r.lite ? 1 : 0);
+  rows.sort((a, b) => rank(a) - rank(b) || b.v - a.v || a.n.localeCompare(b.n));
+  return rows.map(r => r.n);
+}
+
+/** Ask Google which models this key can use. Cached for a few days; [] if it cannot say. */
+export async function liveModels(key, { force = false } = {}){
+  const s = settings.get() || {};
+  if (!force && s.models?.length && Date.now() - (s.modelsAt || 0) < LIST_TTL) return s.models;
+  try{
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000',
+      { headers:{ 'x-goog-api-key': key } });
+    const data = await res.json().catch(() => null);
+    const names = (data?.models || [])
+      .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+      .map(m => m.name);
+    const ranked = rankModels(names);
+    if (ranked.length){
+      settings.update(x => { x.models = ranked; x.modelsAt = Date.now(); });
+      return ranked;
+    }
+  }catch{ /* offline or blocked: keep whatever we had */ }
+  return s.models || [];
 }
 
 let ready = false;
@@ -77,9 +123,19 @@ export function aiStatus(){
    you ask them not to. Strip both, then balance-scan for the object. */
 export function extractJSON(text){
   if (!text) throw new Error('empty response');
-  let t = String(text).trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/,'');
-  const start = t.indexOf('{');
-  if (start === -1) throw new Error('no JSON found');
+  const t = String(text).trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/,'');
+  // An object, or a top-level array (a list of meds or edits): try whichever opens
+  // first, then the other, so a stray bracket in prose does not sink a good reply.
+  const starts = [t.indexOf('{'), t.indexOf('[')].filter(i => i !== -1).sort((x, y) => x - y);
+  if (!starts.length) throw new Error('no JSON found');
+  let err = null;
+  for (const start of starts){
+    try{ return scanJSON(t, start); }catch(e){ err = err || e; }
+  }
+  throw err;
+}
+function scanJSON(t, start){
+  const open = t[start], close = open === '[' ? ']' : '}';
   let depth = 0, inStr = false, escNext = false;
   for (let i = start; i < t.length; i++){
     const c = t[i];
@@ -87,8 +143,8 @@ export function extractJSON(text){
     if (c === '\\'){ escNext = true; continue; }
     if (c === '"'){ inStr = !inStr; continue; }
     if (inStr) continue;
-    if (c === '{') depth++;
-    else if (c === '}' && --depth === 0) return JSON.parse(t.slice(start, i+1));
+    if (c === open) depth++;
+    else if (c === close && --depth === 0) return JSON.parse(t.slice(start, i+1));
   }
   throw new Error('unterminated JSON');
 }
@@ -127,7 +183,29 @@ const AUTH_MODES = ['header', 'query', 'bearer'];
 /* search: let the model look things up with Google Search (a brand's nutrition panel,
    a chain's menu). JSON mode cannot be combined with a tool, so the reply is parsed
    from text, as it already is for every tier. */
-function geminiRequest({ parts, maxTokens, model, key, mode, search }){
+/* Every current Gemini model thinks before it answers, and the thinking counts
+   against maxOutputTokens. Left alone, a model can spend the whole budget thinking
+   and return nothing, or half a JSON object. So: keep thinking low, and give it room
+   on top of the answer's own budget. Gemini 3 also asks for its default temperature;
+   lower values can make it loop. */
+export function thinkingFor(model){
+  if (/^gemini-2\.5-flash-lite/.test(model)) return null;                 // off by default
+  if (/^gemini-2\.5/.test(model)) return { thinkingBudget: 0 };
+  if (/^gemini-2\.0|^gemini-1/.test(model)) return null;
+  return { thinkingLevel: 'low' };                                        // Gemini 3 and the -latest aliases
+}
+export function generationConfig({ model, maxTokens, search, thinking = true }){
+  const think = thinking ? thinkingFor(model) : null;
+  const legacy = /^gemini-(1|2)\./.test(model);
+  return {
+    maxOutputTokens: maxTokens + (think?.thinkingLevel ? 3072 : 0),
+    ...(legacy ? { temperature: 0.4 } : {}),
+    ...(think ? { thinkingConfig: think } : {}),
+    ...(search ? {} : { responseMimeType:'application/json' }),
+  };
+}
+
+function geminiRequest({ parts, maxTokens, model, key, mode, search, thinking = true }){
   const base = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   const headers = { 'Content-Type':'application/json' };
   let url = base;
@@ -140,32 +218,40 @@ function geminiRequest({ parts, maxTokens, model, key, mode, search }){
     body: JSON.stringify({
       contents:[{ parts }],
       ...(search ? { tools:[{ google_search:{} }] } : {}),
-      generationConfig:{ maxOutputTokens:maxTokens, temperature:0.4, ...(search ? {} : { responseMimeType:'application/json' }) },
+      generationConfig: generationConfig({ model, maxTokens, search, thinking }),
     }),
   });
 }
 
+/* Is this about the key itself (stop: no other model will help) or about one model
+   (retired, not open to this key, out of quota, overloaded: try the next)? */
+const keyProblem = (status, m) => status === 401 || /API[ _]?key|API_KEY/i.test(m || '');
+
 function geminiError(status, data){
   const m = data?.error?.message || `HTTP ${status}`;
-  if (status === 429)
-    return new Error('Every model your key can reach is out of free quota. Try again after midnight Pacific, or run Find a working model in Settings.');
+  let e;
   if (/API key not valid|API_KEY_INVALID/i.test(m))
-    return new Error('Google rejected that key. Copy it again from AI Studio — it may have been truncated.');
-  if (status === 401 || status === 403)
-    return new Error('Google refused that key. Check it has not been deleted in AI Studio.');
-  if (status >= 500) return new Error('Google had a server error. Try again shortly.');
-  return new Error(m.slice(0, 140));
+    e = new Error('Google rejected that key. Copy it again from AI Studio, it may have been cut short.');
+  else if (keyProblem(status, m))
+    e = new Error('Google refused that key. Check it has not been deleted in AI Studio.');
+  else if (status === 429)
+    e = new Error('Every model your key can reach is out of free quota. It resets after midnight US Pacific (about 6pm Sydney).');
+  else if (status >= 500) e = new Error('Google had a server error. Try again shortly.');
+  else e = new Error(m.slice(0, 140));
+  e.status = status; e.keyProblem = keyProblem(status, m);
+  return e;
 }
 
-/** One model, cycling auth styles. Throws with .status attached. */
+/** One model, cycling auth styles only when the key itself was refused. Throws with .status. */
 let lastSources = [];
 async function callModel({ parts, maxTokens, key, model, search = false }){
-  let lastErr = null, lastStatus = 0;
+  let firstErr = null, thinking = true;
 
-  for (const mode of AUTH_MODES){
+  for (let i = 0; i < AUTH_MODES.length; i++){
+    const mode = AUTH_MODES[i];
     let res, data;
     try{
-      res = await geminiRequest({ parts, maxTokens, model, key, mode, search });
+      res = await geminiRequest({ parts, maxTokens, model, key, mode, search, thinking });
       data = await res.json().catch(() => null);
     }catch{
       const e = new Error('Could not reach Google. Check your connection.');
@@ -173,24 +259,27 @@ async function callModel({ parts, maxTokens, key, model, search = false }){
     }
 
     if (res.ok && !data?.error){
-      const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text).filter(Boolean).join('\n');
-      lastSources = (data?.candidates?.[0]?.groundingMetadata?.groundingChunks || [])
+      const cand = data?.candidates?.[0];
+      // Thought summaries are never the answer.
+      const text = cand?.content?.parts?.filter(p => !p.thought).map(p => p.text).filter(Boolean).join('\n');
+      lastSources = (cand?.groundingMetadata?.groundingChunks || [])
         .map(c => c.web).filter(Boolean).map(w => ({ title:w.title || '', uri:w.uri || '' })).slice(0, 4);
-      if (text) return text;
+      if (text) return { text, cut: cand?.finishReason === 'MAX_TOKENS' };
       const e = new Error(data?.promptFeedback?.blockReason
         ? `Google blocked that request (${data.promptFeedback.blockReason}).`
-        : 'Google returned an empty response.');
-      e.status = 200; throw e;   // not worth retrying anything
+        : cand?.finishReason === 'MAX_TOKENS' ? 'The reply ran out of room.' : 'Google returned an empty response.');
+      e.status = data?.promptFeedback?.blockReason ? 200 : 204;   // 204: worth another go
+      throw e;
     }
 
-    lastStatus = res.status;
-    lastErr = geminiError(res.status, data);
-    lastErr.status = res.status;
-    // Only an auth rejection is worth a different auth style.
-    if (res.status !== 401 && res.status !== 403) throw lastErr;
+    const msg = data?.error?.message || '';
+    // A model that does not take this thinking setting: ask again without it, same auth.
+    if (res.status === 400 && thinking && /thinking/i.test(msg)){ thinking = false; i--; continue; }
+    const err = geminiError(res.status, data);
+    if (!err.keyProblem) throw err;
+    firstErr = firstErr || err;   // the first refusal is the meaningful one
   }
-  const e = lastErr || new Error('Gemini request failed.');
-  e.status = lastStatus; throw e;
+  throw firstErr || Object.assign(new Error('Gemini request failed.'), { status: 0 });
 }
 
 async function callGemini({ prompt, images, maxTokens, key, search = false }){
@@ -198,28 +287,35 @@ async function callGemini({ prompt, images, maxTokens, key, search = false }){
     ...(images||[]).map(im => ({ inline_data:{ mime_type:im.media, data:im.b64 } })),
     { text: prompt },
   ];
-  let lastErr = null;
+  await liveModels(key);
+  let lastErr = null, quota = null, sawMissing = false;
 
   for (const model of modelOrder()){
     try{
-      let text;
-      try{ text = await callModel({ parts, maxTokens, key, model, search }); }
+      let out;
+      try{ out = await callModel({ parts, maxTokens, key, model, search }); }
       catch(e){
         // A model or key without Search grounding answers 400: ask again without it.
         if (!search || e.status !== 400) throw e;
-        text = await callModel({ parts, maxTokens, key, model, search:false });
+        out = await callModel({ parts, maxTokens, key, model, search:false });
       }
       // Stick with whatever worked so the next call goes straight there.
       if (settings.get().model !== model) setModel(model);
-      return text;
+      return out;
     }catch(e){
       lastErr = e;
-      // Out of quota (429) or model not available to this key (404):
-      // both mean "this model is a dead end", so try the next one.
-      if (e.status !== 429 && e.status !== 404) throw e;
+      // The key, the connection or a safety block: no other model changes that.
+      if (e.keyProblem || e.status === 0 || e.status === 200) throw e;
+      if (e.status === 429) quota = quota || e;
+      if (e.status === 404 || e.status === 400 || e.status === 403) sawMissing = true;
+      // This model is out (retired, closed to this key, out of quota, busy): forget it as the
+      // favourite unless it was only quota, and try the next.
+      if (e.status !== 429 && settings.get().model === model) setModel('');
     }
   }
-  throw lastErr || new Error('No Gemini model was available.');
+  // Every model failed and some had vanished: the cached list is stale, so refresh it next time.
+  if (sawMissing) settings.update(x => { x.modelsAt = 0; });
+  throw quota || lastErr || new Error('No Gemini model was available.');
 }
 
 /* ---------------- model discovery ----------------
@@ -230,31 +326,18 @@ export async function discoverModels(key){
   const k = (key || settings.get().geminiKey || '').trim();
   if (!k) throw new Error('No key set.');
 
-  let listed = [];
-  try{
-    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models',
-      { headers:{ 'x-goog-api-key': k } });
-    const data = await res.json().catch(() => null);
-    if (data?.models){
-      listed = data.models
-        .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
-        .map(m => m.name.replace(/^models\//, ''));
-    }
-  }catch{ /* fall back to the built-in chain */ }
-
-  // Probe the chain first (they're the ones we'd actually use), then any
-  // other flash-class models the key can see.
-  const extra = listed.filter(m => /flash|lite/i.test(m) && !MODEL_CHAIN.includes(m)).slice(0, 4);
-  const candidates = [...MODEL_CHAIN.filter(m => !listed.length || listed.includes(m)), ...extra];
+  const listed = await liveModels(k, { force: true });
+  const candidates = (listed.length ? listed : MODEL_CHAIN).slice(0, 8);
 
   const results = [];
   for (const model of candidates){
     try{
-      await callModel({ parts:[{ text:'Reply with only: {"ok":true}' }], maxTokens:32, key:k, model });
+      await callModel({ parts:[{ text:'Reply with only: {"ok":true}' }], maxTokens:64, key:k, model });
       results.push({ model, ok:true, note:'Working' });
     }catch(e){
+      if (e.keyProblem){ results.push({ model, ok:false, note:'Key refused' }); break; }
       results.push({ model, ok:false,
-        note: e.status === 429 ? 'No free quota' : e.status === 404 ? 'Not available' : (e.message || 'Failed').slice(0,50) });
+        note: e.status === 429 ? 'No free quota' : e.status === 404 ? 'Retired' : e.status === 403 ? 'Not open to this key' : (e.message || 'Failed').slice(0,50) });
     }
   }
   const winner = results.find(r => r.ok);
@@ -266,12 +349,12 @@ export async function discoverModels(key){
 export async function testKey(key){
   await initAI();
   try{
-    const txt = await callGemini({
+    const { text } = await callGemini({
       prompt:'Reply with only this JSON: {"ok":true}',
       images:[], maxTokens:64, key:(key||'').trim(),
     });
-    extractJSON(txt);
-    return { ok:true, message:`Working on ${settings.get().model} — AI features are on.` };
+    extractJSON(text);
+    return { ok:true, message:`Working on ${settings.get().model}. AI features are on.` };
   }catch(e){
     return { ok:false, message:e.message };
   }
@@ -300,15 +383,24 @@ export async function ask({ prompt, images = [], offline = null, maxTokens = 120
     // overloaded model (5xx), a dropped connection, or a reply cut short so its JSON will
     // not parse. Try once more before falling back, so a question never needs sending twice.
     if (s.geminiKey){
+      let budget = maxTokens;
       for (let attempt = 0; attempt < 2; attempt++){
         try{
           lastSources = [];
-          const txt = await callGemini({ prompt, images, maxTokens, key:s.geminiKey, search });
+          const { text, cut } = await callGemini({ prompt, images, maxTokens:budget, key:s.geminiKey, search });
           bumpCount();
-          return { data: extractJSON(txt), source:'Gemini', tier:2, sources:lastSources };
+          let data;
+          try{ data = extractJSON(text); }
+          catch(pe){ if (cut){ const e = new Error('The reply ran out of room.'); e.status = 204; throw e; } throw pe; }
+          return { data, source:'Gemini', tier:2, sources:lastSources };
         }catch(e){
           const st = e.status;
-          if (attempt === 0 && !(st >= 400 && st < 500)){ await new Promise(r => setTimeout(r, 700)); continue; }
+          // A reply cut short or unreadable gets one more go with twice the room.
+          if (attempt === 0 && !e.keyProblem && st !== 0 && st !== 429 && !(st >= 400 && st < 500)){
+            budget = Math.min(8192, budget * 2);
+            await new Promise(r => setTimeout(r, 600));
+            continue;
+          }
           errors.push('Gemini: ' + e.message);
           break;
         }

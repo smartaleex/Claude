@@ -101,6 +101,34 @@ export async function listPhotos(album){
   return (all || []).sort((a,b) => a.t - b.t);
 }
 
+/** Every photo, as plain data for a backup file. */
+export async function exportPhotos(){
+  const all = await tx('readonly', os => os.getAll()).catch(() => []);
+  const out = [];
+  for (const rec of all || []){
+    if (!(rec.blob instanceof Blob)) continue;
+    const { blob, ...meta } = rec;
+    const { b64, media } = await blobToImage(blob);
+    out.push({ ...meta, type: media, data: b64 });
+  }
+  return out;
+}
+
+/** Put photos back from a backup. Ones already here (same id) are left alone. */
+export async function importPhotos(list){
+  if (!Array.isArray(list) || !list.length) return 0;
+  const have = new Set(((await tx('readonly', os => os.getAllKeys()).catch(() => [])) || []).map(String));
+  let n = 0;
+  for (const p of list){
+    if (!p?.id || !p.data || have.has(String(p.id))) continue;
+    const { data, type, ...meta } = p;
+    const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+    await tx('readwrite', os => os.put({ ...meta, blob: new Blob([bytes], { type: type || 'image/jpeg' }) }));
+    n++;
+  }
+  return n;
+}
+
 export async function deletePhoto(id){ await tx('readwrite', os => os.delete(id)); }
 
 /** Object URLs must be revoked or the tab leaks memory as you scroll. */

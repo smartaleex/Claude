@@ -188,7 +188,7 @@ that module's `actions`.
 | Tab bar or timer floating mid-screen | `core/ui.js` (`holdScroll`, `unstick`, keyboard watcher) | the document never scrolls; `#app` is the scroller |
 | New quote or joke | `data/lift.js` | tag it; gate heavy lines with `avoid` / `needs` |
 | Which quote shows today | `core/mind.js` | |
-| AI not answering | `core/ai.js`, `shell/ai-setup.js` | tiers: Claude artifact, Gemini, offline |
+| AI not answering | `core/ai.js`, `shell/ai-setup.js` | tiers: Claude artifact, Gemini, offline. Models come from Google's own list (`liveModels`, cached 3 days, `MODEL_CHAIN` as fallback); a retired or closed model is skipped, only a key error stops. Thinking is kept low with room added to `maxOutputTokens`, and a cut-short reply is asked again with more room |
 | Phone shows an old build | `sw.js` | bump `CACHE`; Settings has "Force update" |
 | Something only the iPhone app can do | `core/native.js` + `ios/AlexHQ/NativeBridge.swift` | add a `case` in Swift and a wrapper in JS; `tests/unit/ios-project.test.mjs` checks they match |
 | iPhone app will not build | `ios/README.md`, `ios/tools/make_project.rb` | the project file is generated; regenerate after adding a Swift file |
@@ -208,7 +208,12 @@ store.update(s => { s.x = 1; });   // mutate, then it saves (debounced)
 Saving flushes when the app goes to the background, so closing the app does
 not lose the last tap. Photos are too big for localStorage and live in
 IndexedDB (`core/photos.js`). Settings > Download a backup writes every slice
-to one JSON file.
+and every photo (`_photos`, base64) to one JSON file. It builds the file first,
+then offers a "Save to Files" button: Safari only opens the share sheet from a
+fresh tap, and building the file used up the original one. Restore attaches the
+file input to the page (iOS drops the change event otherwise), accepts any file
+type, asks first, then freezes the store (`importAll`) so nothing from the
+running session writes over the restored data before the reload.
 
 ## Redrawing and scroll
 
@@ -220,6 +225,12 @@ iPhone. Two rules fix it, and both live in `core/ui.js`:
   fixed elements cannot be left behind.
 - Wrap any redraw in `holdScroll(() => { ...set innerHTML... })`. It holds
   the view height for a frame and restores the scroll position.
+- A tool's `render()` goes through `paintApp(id, paint)`. Its sheets can be
+  opened from HQ (the sleep check-in, a meds tap), and drawing the tool then
+  would paint into nothing or over HQ; `paintApp` draws only when that tool is
+  on screen and otherwise asks HQ to refresh.
+- Every `data-act` handler runs inside `guard()` (`bindActions`): a failure is
+  logged and named in a toast, and taps on a sheet that is closing are ignored.
 
 Weights are entered on a number pad drawn inside the sheet, so the phone's
 keyboard never opens during a workout (keyboard open/close was the other

@@ -32,12 +32,16 @@ async function rawGet(key){
   return memory.has(key) ? memory.get(key) : null;
 }
 
+/* Returns true when the value is somewhere that survives a reload. */
+let frozen = false;   // set by a restore: nothing from the old session may write over it
 async function rawSet(key, value){
+  if (frozen) return false;
   if (artifactStore){
-    try{ await artifactStore.set(key, value); return; }catch{ /* fall through */ }
+    try{ await artifactStore.set(key, value); return true; }catch{ /* fall through */ }
   }
-  try{ localStorage.setItem(key, value); return; }catch{ /* quota or blocked */ }
+  try{ localStorage.setItem(key, value); return true; }catch{ /* quota or blocked */ }
   memory.set(key, value);
+  return false;
 }
 
 /* ---------------- Slice ---------------- */
@@ -117,7 +121,10 @@ export const ALL_SLICES = ['day','fuel','foodlib','links','scratch','forge','led
 export async function exportAll(){
   const out = { _app:'Alex HQ', _version:1, _exported:new Date().toISOString() };
   for (const n of ALL_SLICES){
-    const raw = await rawGet(`${NS}:${n}`);
+    const key = `${NS}:${n}`;
+    // The live copy first: a change from the last moment may not be written yet.
+    if (cache.has(key)){ out[n] = structuredClone(cache.get(key)); continue; }
+    const raw = await rawGet(key);
     if (raw){
       try{ out[n] = JSON.parse(raw); }catch{ /* skip corrupt slice */ }
     }
@@ -125,21 +132,39 @@ export async function exportAll(){
   return out;
 }
 
+/** Restore a backup over what is on this device. The page must reload afterwards:
+    until it does, nothing from the running session is allowed to write. */
 export async function importAll(obj){
-  if (!obj || obj._app !== 'Alex HQ') throw new Error('Not an Alex HQ backup file.');
-  for (const n of ALL_SLICES){
-    if (obj[n] !== undefined){
-      await rawSet(`${NS}:${n}`, JSON.stringify(obj[n]));
-      cache.delete(`${NS}:${n}`);
+  if (!obj || obj._app !== 'Alex HQ') throw new Error('That file is not an Alex HQ backup.');
+  const found = ALL_SLICES.filter(n => obj[n] !== undefined && obj[n] !== null);
+  if (!found.length) throw new Error('That backup is empty.');
+  for (const t of timers.values()) clearTimeout(t);
+  timers.clear();
+  frozen = true;
+  try{
+    for (const n of found){
+      const key = `${NS}:${n}`, text = JSON.stringify(obj[n]);
+      let ok = false;
+      if (artifactStore){ try{ await artifactStore.set(key, text); ok = true; }catch{ /* fall through */ } }
+      if (!ok){
+        try{ localStorage.setItem(key, text); ok = true; }
+        catch(e){
+          if (e?.name === 'QuotaExceededError' || e?.code === 22)
+            throw new Error('This phone has no room left for Alex HQ data, so the restore stopped. Free some space in Safari and try again.');
+          memory.set(key, text);   // storage blocked (private mode): this session only
+        }
+      }
+      cache.delete(key);
     }
-  }
+  }catch(e){ frozen = false; throw e; }
+  return found;
 }
 
 /* Persist anything pending when the app is backgrounded — mobile
    Safari kills tabs aggressively and a debounced write can be lost. */
 if (typeof document !== 'undefined'){
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden'){
+    if (document.visibilityState === 'hidden' && !frozen){
       for (const [key, obj] of cache){
         clearTimeout(timers.get(key));
         rawSet(key, JSON.stringify(obj));

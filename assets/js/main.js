@@ -35,10 +35,12 @@ import { toast } from './core/ui.js';
 
   // A scratchie earned, scratched or switched off: HQ's card shows the new count.
   let scT = 0;
-  window.addEventListener('scratch:changed', () => {
+  const refreshHQ = () => {
     clearTimeout(scT);
     scT = setTimeout(() => { if (currentApp() === 'home') navigate('home', { keepScroll:true }); }, 60);
-  });
+  };
+  window.addEventListener('scratch:changed', refreshHQ);
+  window.addEventListener('hq:refresh', refreshHQ);   // a tool's sheet saved from HQ
 
   registerWorker();
   watchAutoBackup();     // iPhone app only: a daily copy to the Files app

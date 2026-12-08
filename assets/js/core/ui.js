@@ -150,17 +150,33 @@ export function bindActions(root, map){
   root.addEventListener('click', e => {
     const el = e.target.closest('[data-act]');
     if (!el || !root.contains(el)) return;
+    // A sheet sliding away still holds its buttons for a moment; a tap there is not meant.
+    if (root === sheetEl && !root.classList.contains('on')) return;
     const map2 = handlers.get(root);
     const fn = map2 && map2[el.dataset.act];
-    if (fn){ e.preventDefault(); fn(el.dataset, el, e); }
+    if (fn){ e.preventDefault(); guard(() => fn(el.dataset, el, e)); }
   });
   root.addEventListener('change', e => {
     const el = e.target.closest('[data-change]');
     if (!el) return;
     const map2 = handlers.get(root);
     const fn = map2 && map2[el.dataset.change];
-    if (fn) fn(el.dataset, el, e);
+    if (fn) guard(() => fn(el.dataset, el, e));
   });
+}
+
+/* One tap's work. If it fails (sync or async), the failure is logged and named in a
+   toast, instead of surfacing as a vague "Something went wrong" from the global net. */
+function guard(run){
+  const fail = err => {
+    console.error(err);
+    toast(err?.message && err.message.length < 120 && !/undefined|null|is not a function/.test(err.message)
+      ? err.message : 'That did not go through. Nothing was lost, try again.');
+  };
+  try{
+    const r = run();
+    if (r && typeof r.then === 'function') r.catch(fail);
+  }catch(err){ fail(err); }
 }
 
 /* ---------------- reusable fragments ---------------- */
@@ -301,6 +317,16 @@ export function holdScroll(paint){
     if (sc && Math.abs(sc.scrollTop - y) > 1) sc.scrollTop = y;
     requestAnimationFrame(() => { if (view) view.style.minHeight = ''; });
   }
+}
+
+/* A tool redraws itself after a change. Its sheets can also be opened from HQ (the
+   sleep check-in, a meds tap) when the tool is not on screen, and then drawing it
+   would paint over HQ or into nothing. So draw only when it is the one showing;
+   from HQ, ask HQ to refresh instead. */
+export function paintApp(appId, paint){
+  const cur = document.documentElement.dataset.app;
+  if (cur === appId) return holdScroll(paint);
+  if (cur === 'home') window.dispatchEvent(new CustomEvent('hq:refresh'));
 }
 
 export function scrollToTop(){ const sc = scroller(); if (sc) sc.scrollTop = 0; }

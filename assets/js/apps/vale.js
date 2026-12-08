@@ -15,8 +15,7 @@ import { Slice, today, shiftDay } from '../core/store.js';
 import { ask } from '../core/ai.js';
 import {
   esc, num, toast, openSheet, closeSheet, sheetVal, bindActions,
-  stat, haptic, holdScroll,
-} from '../core/ui.js';
+  stat, haptic, paintApp } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { LESSONS, LEVELS, SCENARIOS, lessonsIn } from '../data/spanish.js';
 
@@ -125,7 +124,7 @@ function paintView(){
    the top — which is what happened every time a set or a number was
    logged. Capture the offset, repaint, put it back. */
 function render(){
-  holdScroll(paintView);
+  paintApp('vale', paintView);
 }
 
 /* ---------------- learn ---------------- */

@@ -133,6 +133,8 @@ export async function enableAI(page){
 export async function stubGemini(page, replyFor){
   const seen = [];
   await page.route('**generativelanguage.googleapis.com/**', route => {
+    // The app first asks which models the key can use; an empty list means "use the built-in chain".
+    if (route.request().method() === 'GET') return route.fulfill({ status:200, contentType:'application/json', body:'{"models":[]}' });
     let prompt = '';
     try{ prompt = JSON.stringify(route.request().postDataJSON()); }catch{}
     seen.push(prompt);

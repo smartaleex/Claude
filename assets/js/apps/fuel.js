@@ -7,8 +7,7 @@ import { Slice, today, shiftDay, lastNDays, fmtDay, fmtDayShort, uid } from '../
 import { ask, fileToImage, clean, aiStatus } from '../core/ai.js';
 import {
   esc, num, round, pct, toast, openSheet, closeSheet, sheetNum, bindActions,
-  meter, stat, empty, barChart, haptic, tok, holdScroll,
-} from '../core/ui.js';
+  meter, stat, empty, barChart, haptic, tok, paintApp } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { offerFromHealth } from '../core/native-health.js';
 import { offlineSuggest } from '../data/foods.js';
@@ -192,7 +191,7 @@ function paintView(){
    the top — which is what happened every time a set or a number was
    logged. Capture the offset, repaint, put it back. */
 function render(){
-  holdScroll(paintView);
+  paintApp('fuel', paintView);
 }
 
 /* ---------------- day view ---------------- */
