@@ -1,6 +1,6 @@
 /* Bills against a bank balance: due dates, repeats, and the balance played forward. */
 import { ok, done } from '../lib.mjs';
-import { nthDue, dueDates, nextDue, forecast, byDay, nextBig, weeklyReserve, daysFrom, benchmark } from '../../assets/js/core/bills.js';
+import { nthDue, dueDates, nextDue, forecast, byDay, nextBig, weeklyReserve, daysFrom, benchmark, dueFor, isPaid, monthlyFor, tickable } from '../../assets/js/core/bills.js';
 
 ok(nthDue('2027-01-31', 'month', 1) === '2027-02-28' && nthDue('2027-01-31', 'month', 2) === '2027-03-31', 'monthly keeps the 31st, clamped in February');
 ok(nthDue('2028-02-29', 'year', 1) === '2029-02-28', 'a leap-day yearly bill lands on 28 Feb');
@@ -25,14 +25,14 @@ ok(f.ahead[0].name === 'Roadside assistance' && f.ahead[0].after === 4750, 'road
 const apr = byDay(f.ahead).find(d => d.date === '2027-04-01');
 ok(apr.items.length === 4 && -apr.out === 2920 && apr.after === 1830, '1 April: four bills, 2,920 out, leaves 1,830');
 f = forecast({ balance: { amount: 5000, at: '2026-12-15' }, bills: car, today: '2026-12-26' });
-ok(f.now === 4750 && f.past.length === 1, 'after 25 Dec the account should hold 4,750 without anything being ticked off');
+ok(f.now === 5000 && f.ahead[0].name === 'Roadside assistance' && f.ahead[0].overdue && f.ahead[0].date === '2026-12-26', 'a yearly bill past its date and not ticked off is due now, not assumed paid');
 f = forecast({ balance: { amount: 5000, at: '2026-12-25' }, bills: car, today: '2026-12-25' });
-ok(f.now === 5000 && f.ahead[0].date !== '2026-12-25', 'a bill due on the day the balance is entered counts as already out');
+ok(f.now === 5000 && f.ahead[0].date === '2026-12-25', 'an unticked yearly bill on the day stays due until ticked');
 
 // with pay
 const pay = [{ id: 'sal', name: 'Salary', amount: 2000, freq: 'fortnight', next: '2026-12-18' }];
 f = forecast({ balance: { amount: 1000, at: '2026-12-15' }, bills: car, incomes: pay, today: '2027-01-01' });
-ok(f.now === 1000 + 2000 * 2 - 250, 'pay days count in: 1 Jan expects ' + f.now);
+ok(f.now === 1000 + 2000 * 2, 'pay days count in, the unticked roadside does not come out by itself: ' + f.now);
 const same = forecast({ balance: { amount: 0, at: '2026-12-15' }, bills: [{ id: 'b', name: 'B', amount: 100, freq: 'once', next: '2026-12-18' }], incomes: pay, today: '2026-12-15' });
 ok(same.ahead[0].kind === 'pay', 'on the same day, pay lands before the bill');
 
@@ -55,11 +55,31 @@ ok(forecast({ balance: null, bills: car, today: '2026-12-15' }).now === null, 'n
   bm = benchmark({ balance: { amount: 2000, at: '2026-12-15' }, bills: car, today: '2026-12-15' });
   ok(bm.short?.date === '2027-04-01' && bm.short.left === 2000 - 250 - 2920, 'with 2,000 in, short by 1,170 on 1 April');
   bm = benchmark({ balance: bal, bills: car, today: '2026-12-26' });
-  ok(bm.start === 4750 && bm.since === 250 && bm.sincePaid[0].name === 'Roadside assistance', 'after 25 Dec, roadside has come out of what was entered');
+  ok(bm.start === 5000 && bm.rows[0].due === 250, 'after 25 Dec, unticked roadside is still due');
+  const paidCar = car.map(c => c.id === 'r' ? { ...c, paidLog: [{ due: '2026-12-25', on: '2026-12-20' }] } : c);
+  bm = benchmark({ balance: bal, bills: paidCar, today: '2026-12-26' });
+  ok(bm.start === 4750 && bm.since === 250 && bm.sincePaid[0].name === 'Roadside assistance', 'ticked off on 20 Dec: it came out of what was entered');
+  bm = benchmark({ balance: { amount: 4750, at: '2026-12-21' }, bills: paidCar, today: '2026-12-26' });
+  ok(bm.start === 4750 && bm.since === 0, 'ticked before the balance was entered: already in the figure');
   const mortgage = [{ id: 'm', name: 'Mortgage', amount: 2400, freq: 'month' }];
   bm = benchmark({ balance: bal, bills: mortgage, today: '2026-12-15' });
   ok(Math.abs(bm.rows[0].due - 2400 * 12 * 30 / 365) < 0.01, 'an undated monthly bill counts about once in 30 days');
   ok(bm.short?.date === '2027-02-17', '5,000 runs out on day 64 at 2,400 a month: 17 Feb');
   ok(benchmark({ balance: null, bills: car, today: '2026-12-15' }) === null, 'no balance, nothing to compare');
 }
+
+// ticking off
+const ins = { id: 'i', name: 'NRMA', amount: 1800, freq: 'year', next: '2027-04-01' };
+ok(tickable(ins) && !tickable({ ...ins, freq: 'month' }) && !tickable({ ...ins, next: '' }), 'yearly, quarterly and one-offs with a date are ticked off by hand');
+ok(dueFor(ins) === '2027-04-01' && !isPaid(ins, '2026-12-15'), 'not paid yet, due 1 April');
+ok(Math.round(monthlyFor(ins, '2026-12-15')) === 450, 'four months out: 450 a month to find');
+ok(Math.round(monthlyFor(ins, '2027-03-10')) === 1800, 'three weeks out: the lot this month');
+ok(monthlyFor(ins, '2027-04-05') === 1800, 'past due and not ticked: all of it, now');
+const paid = { ...ins, paidLog: [{ due: '2027-04-01', on: '2027-03-30' }] };
+ok(dueFor(paid) === '2028-04-01' && isPaid(paid, '2027-04-02'), 'ticked: next one is 1 April 2028, shows as paid');
+ok(monthlyFor(paid, '2027-04-02') === 150, 'and drops back to 150 a month');
+ok(!isPaid(paid, '2027-06-15'), 'two months on, the tick clears and it just shows the next date');
+const one = { id: 'o', name: 'Dentist', amount: 320, freq: 'once', next: '2027-01-10', paidLog: [{ due: '2027-01-10', on: '2027-01-10' }] };
+ok(dueFor(one) === null && monthlyFor(one, '2027-02-01') === 0 && isPaid(one, '2027-06-01'), 'a paid one-off is done');
+ok(Math.round(monthlyFor({ name: 'Rent', amount: 400, freq: 'week' }, '2026-12-15')) === Math.round(400 * 52 / 12), 'everything else is its plain monthly cost');
 done('bills');

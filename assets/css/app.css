@@ -899,3 +899,8 @@ canvas{ display:block; }
   .sc-pill, .sc-card, .sc-after, .sc-over.revealed .sc-big, .sc-over.revealed .sc-skin{ animation:none; transition:opacity .2s; }
   .sc-pill .sc-foil-mini, .sc-stack.has i, .sc-card::after, .sc-over::before, .sc-stage::before{ animation:none !important; }
 }
+
+/* Ledger: tick a yearly bill off */
+.tick{ flex:none; width:30px; height:30px; border-radius:50%; border:2px solid var(--line); background:transparent;
+  color:var(--on-accent); font-weight:800; font-size:15px; line-height:1; display:grid; place-items:center; transition:background .15s, border-color .15s; }
+.tick.on{ background:var(--good); border-color:var(--good); }

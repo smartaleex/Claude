@@ -53,6 +53,48 @@ export function nextDue(item, day){
 const prevDay = k => { const [y, m, d] = parts(k); const t = new Date(y, m, d - 1); return key(t.getFullYear(), t.getMonth(), t.getDate()); };
 export const addDays = (k, n) => { const [y, m, d] = parts(k); const t = new Date(y, m, d + n); return key(t.getFullYear(), t.getMonth(), t.getDate()); };
 
+/* ---------------- ticking off the big ones ----------------
+   Yearly, quarterly and one-off bills with a date are ticked off by hand
+   instead of assumed paid on the day: { paidLog: [{ due, on }] }, where
+   `due` is the date the payment was for and `on` the day it was ticked.
+   Until it is ticked, a bill whose date has passed stays due. */
+export const TICK = new Set(['year', 'quarter', 'once']);
+export const tickable = it => TICK.has(it?.freq) && /^\d{4}-\d{2}-\d{2}$/.test(it?.next || '');
+const paidUntil = it => (it.paidLog || []).reduce((m, p) => (p.due > m ? p.due : m), '');
+
+/** The date the next payment is for: the first one not yet ticked off (may be in the past). */
+export function dueFor(it){
+  const done = paidUntil(it);
+  for (let n = 0; n < 500; n++){
+    const d = nthDue(it.next, it.freq, n);
+    if (!d) return null;                     // a one-off already paid
+    if (d > done) return d;
+  }
+  return null;
+}
+
+/** Ticked recently enough to show as paid: the payment was for a date no more than 60 days back. */
+export function isPaid(it, today){
+  const done = paidUntil(it);
+  if (!done) return false;
+  return it.freq === 'once' || daysFrom(done, today) <= 60;
+}
+
+/* What to put aside a month for a bill. A ticked-off bill is a steady
+   amount ÷ 12 (or ÷ 3); one coming up is what is left to find over the
+   months until it is due, so the figure rises as a date nears and drops
+   back once it is paid. Everything else is its plain monthly cost. */
+const PER_MONTH = { week: 52 / 12, fortnight: 26 / 12, month: 1, quarter: 1 / 3, year: 1 / 12, once: 0 };
+export function monthlyFor(it, today){
+  if (!tickable(it)) return (it.amount || 0) * (PER_MONTH[it.freq] ?? 1);
+  const due = dueFor(it);
+  if (!due) return 0;
+  if (isPaid(it, today)) return it.amount * PER_MONTH[it.freq];   // paid: back to the steady share
+  const days = daysFrom(today, due);
+  if (days <= 0) return it.amount;
+  return it.amount / Math.max(1, Math.ceil(days / 30.44));
+}
+
 /**
  * Play the balance forward.
  *   balance  { amount, at }   what was in the account on day `at` (bills due that day are already out)
@@ -64,9 +106,23 @@ export const addDays = (k, n) => { const [y, m, d] = parts(k); const t = new Dat
 export function forecast({ balance, bills = [], incomes = [], today, days = 365 }){
   const end = addDays(today, days);
   const evts = [];
+  const from = balance?.at || today;
   const add = (list, sign, kind) => list.forEach(it => {
     if (!(it.amount > 0)) return;
-    for (const date of dueDates(it, balance?.at || today, end))
+    if (kind === 'bill' && tickable(it)){
+      // Ticked off since the balance was entered: out on the day it was ticked.
+      // (Same day as the balance: the tick's time decides which came first.)
+      for (const p of it.paidLog || []) if ((p.ts && balance?.ts ? p.ts >= balance.ts : p.on > from) && p.on <= today)
+        evts.push({ date: p.on, id: it.id, name: it.name, amount: -it.amount, kind });
+      // Not ticked yet: on its date, or due now if that has passed.
+      for (let d = dueFor(it), n = 0; d && d <= end && n < 400; n++){
+        evts.push({ date: d < today ? today : d, id: it.id, name: it.name, amount: -it.amount, kind, overdue: d < today, unpaid: true });
+        if (it.freq === 'once') break;
+        d = nextAfter(it, d);
+      }
+      return;
+    }
+    for (const date of dueDates(it, from, end))
       evts.push({ date, id: it.id, name: it.name, amount: sign * it.amount, kind });
   });
   add(bills, -1, 'bill');
@@ -78,12 +134,15 @@ export function forecast({ balance, bills = [], incomes = [], today, days = 365 
   const past = [], ahead = [];
   for (const e of evts){
     run += e.amount;
-    (e.date <= today ? past : ahead).push({ ...e, after: run });
+    // An unticked bill is never assumed paid: it stays ahead until it is ticked off.
+    (e.date <= today && !e.unpaid ? past : ahead).push({ ...e, after: run });
   }
   const now = balance ? balance.amount + past.reduce((n, e) => n + e.amount, 0) : null;
   const low = ahead.reduce((lo, e) => (!lo || e.after < lo.after ? e : lo), null);
   return { now, past, ahead, low, hasBalance: !!balance };
 }
+
+const nextAfter = (it, d) => { for (let n = 0; n < 500; n++){ const x = nthDue(it.next, it.freq, n); if (!x) return null; if (x > d) return x; } return null; };
 
 /** Group events that land on the same day (1 April: insurance, green slip, rego, pink slip). */
 export function byDay(events){
