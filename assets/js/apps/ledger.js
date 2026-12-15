@@ -6,16 +6,18 @@
    coffee". So it models income, fixed costs and savings goals, then
    produces a transfer plan you can action in your banking app.
 
-   The Up balance: type in what is in the Up account and Ledger projects
-   it forward (core/bills.js) from the income and fixed costs paid in or
-   out of Up (or with no bank set). Ones with a due date land on their
-   day, like the yearly car bills; the rest are spread evenly.
+   Catch-up: from next month, one fixed amount into Up covers every Up
+   bill for good. Ledger works out that amount, and what it takes to get
+   there from what is in Up today: a top-up now, or a bit extra on the
+   first few transfers (core/bills.js catchUp). Bills can have a start
+   date (a mortgage that starts next month) and yearly ones are ticked
+   off when paid.
 
    All arithmetic is local and deterministic. No AI here.
    ============================================================ */
 
 import { Slice, uid, today } from '../core/store.js';
-import { benchmark, tickable, dueFor, isPaid, monthlyFor } from '../core/bills.js';
+import { catchUp, steadyMonthly, tickable, dueFor, isPaid } from '../core/bills.js';
 import {
   esc, money, round, toast, openSheet, closeSheet, sheetVal, sheetNum,
   bindActions, empty, paintApp } from '../core/ui.js';
@@ -29,7 +31,7 @@ const DEFAULT_CATEGORIES = [
 
 const store = new Slice('ledger', {
   incomes: [],       // { id, name, amount, freq, bank }
-  recurring: [],     // { id, name, amount, freq, kind, category, bank }
+  recurring: [],     // { id, name, amount, freq, kind, category, bank, next?, start?, paidLog? }
   goals: [],         // { id, name, target, saved, monthly, bank, note }
   scenarios: [],     // the old house tab; kept so nothing is lost, no longer shown
   banks: DEFAULT_BANKS,
@@ -40,6 +42,8 @@ const store = new Slice('ledger', {
   balance: null,     // { amount, at (day key) }: what was in Up that day
   balanceLog: [],    // { at, amount, expected }: each time it was checked
   seeded: {},        // one-off loads already done, so a deleted item stays deleted
+  catchMode: 'now',  // catch-up shown as a top-up now, or spread
+  spreadOver: 3,     // months to spread a catch-up over
 });
 
 /* The car bills from Alex's notes (15 Dec 2026), loaded once. */
@@ -92,77 +96,106 @@ function migrate(){
       st.recurring.push({ id:uid(), ...b, freq:'year', kind:'need', category:'Transport', bank:'' });
     }
   });
+  // What Alex said on 15 Dec: roadside is paid; the mortgage and home insurance start next month.
+  if (!store.get().seeded?.dec15) store.update(st => {
+    st.seeded = { ...(st.seeded || {}), dec15: true };
+    for (const r of st.recurring){
+      if (/roadside/i.test(r.name) && r.next === '2026-12-25' && !(r.paidLog || []).length)
+        r.paidLog = [{ due: '2026-12-25', on: '2026-12-15' }];
+      if (/mortgage|home( and contents)? insurance|home & contents/i.test(r.name) && !r.start)
+        r.start = '2027-01-01';
+    }
+  });
 }
 
 const monthlyIncome = () => store.get().incomes.reduce((n,i) => n + toMonthly(i.amount, i.freq), 0);
-// Yearly bills count at what is left to find before they are due, so this moves as they are paid.
-const monthlyFixed  = () => store.get().recurring.reduce((n,r) => n + monthlyFor(r, today()), 0);
+// The steady monthly cost of every bill: the same each month once caught up.
+const monthlyFixed  = () => steadyMonthly(store.get().recurring);
 const monthlyGoals  = () => store.get().goals.reduce((n,g) => n + (g.monthly || 0), 0);
 const leftover      = () => monthlyIncome() - monthlyFixed() - monthlyGoals();
 
-/* ---------------- the Up balance ---------------- */
+/* ---------------- catch-up ---------------- */
 const ACCOUNT = 'Up';
 const inUp = x => !x.bank || x.bank === ACCOUNT;
-const bench = () => {
-  const s = store.get();
-  return benchmark({ balance: s.balance, bills: s.recurring.filter(inUp), today: today() });
-};
 const fmtDay = k => {
   const [y, m, d] = k.split('-').map(Number);
   return new Date(y, m - 1, d).toLocaleDateString('en-AU', { day:'numeric', month:'short', ...(y !== new Date().getFullYear() ? { year:'numeric' } : {}) });
 };
+const monthName = k => { const [y, m] = k.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString('en-AU', { month:'short' }); };
+const calc = () => {
+  const s = store.get();
+  if (!s.balance) return null;
+  return catchUp({ balance: s.balance.amount, bills: s.recurring.filter(inUp), today: today(), spreadOver: s.spreadOver || 3 });
+};
 
-/* "I have $x in Up", checked against the bills that come out of Up. One line until tapped. */
-let upOpen = false;
-function balanceHTML(){
-  const bm = bench();
-  const input = `<div class="row" style="gap:8px;margin-top:12px">
-      <input class="input grow" id="up-bal" type="number" inputmode="decimal" step="0.01" placeholder="Balance in Up now" style="min-width:0">
-      <button class="btn btn-primary" data-act="upsave">Save</button>
-    </div>`;
-  const status = !bm ? '<span class="muted">Add your balance</span>'
-    : bm.short ? `<span style="color:var(--bad);font-weight:700">Short ${money(-bm.short.left)} on ${fmtDay(bm.short.date)}</span>`
-    : '<span style="color:var(--good);font-weight:600">Covers your bills ✓</span>';
-  const label = d => d <= 31 ? 'Next 30 days' : d <= 92 ? 'Next 3 months' : 'Next 12 months';
-  return `
+function catchHTML(){
+  const s = store.get(), c = calc();
+  const balCard = `
   <div class="card in">
-    <button class="spread" data-act="uptoggle" aria-expanded="${upOpen}" style="width:100%;background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left">
-      <div><div class="card-note">In Up</div>
-        <div style="font-size:22px;font-weight:700;margin-top:2px">${bm ? money(bm.start, 2) : '–'}</div></div>
-      <div style="text-align:right;font-size:13.5px">${status}<div class="caret" style="margin-top:4px;transform:rotate(${upOpen ? 90 : 0}deg)">›</div></div>
-    </button>
-    ${upOpen ? `${input}
-      ${bm ? `<div style="margin-top:10px">${bm.rows.map(r => rowLine(`${label(r.days)} · ${money(r.due)} due`,
-        `<span style="${r.left < 0 ? 'color:var(--bad);font-weight:700' : ''}">${money(r.left)} left</span>`)).join('')}</div>
-      <div class="tiny muted" style="margin-top:8px">Bills paid from Up or with no bank. Pay not counted.</div>` : ''}` : ''}
+    <label class="label" style="margin:0" for="up-bal">In ${ACCOUNT} right now</label>
+    <div class="row" style="gap:8px;margin-top:8px">
+      <input class="input grow" id="up-bal" type="number" inputmode="decimal" step="0.01" style="min-width:0"
+        value="${s.balance ? s.balance.amount : ''}" placeholder="Balance from the ${ACCOUNT} app">
+      <button class="btn btn-primary" data-act="upsave">Save</button>
+    </div>
+    ${s.balance && s.balance.at !== today() ? `<div class="tiny muted" style="margin-top:6px">Entered ${fmtDay(s.balance.at)}. Update it before you move money.</div>` : ''}
   </div>`;
+  if (!c) return balCard;
+  const mode = s.catchMode === 'spread' ? 'spread' : 'now';
+  const sp = c.spread, until = nthMonthLabel(c.start, sp.over);
+  const result = mode === 'now'
+    ? (c.topUp > 0.5
+        ? `<div class="disp" style="font-size:30px">${money(Math.ceil(c.topUp))}</div>
+           <div class="card-note" style="margin-top:2px">to put into ${ACCOUNT} now</div>
+           <div class="tiny muted" style="margin-top:8px">${ACCOUNT} needs ${money(Math.ceil(c.need))}. You have ${money(c.have)}.</div>`
+        : `<div class="disp" style="font-size:30px">Nothing to top up</div>
+           <div class="card-note" style="margin-top:2px">${money(Math.floor(c.spare))} more than it needs</div>`)
+    : (c.topUp > 0.5
+        ? `<div class="disp" style="font-size:30px">${money(Math.ceil(sp.first))}<span style="font-size:16px"> a month</span></div>
+           <div class="card-note" style="margin-top:2px">${monthName(c.start)} ${sp.over === 2 ? 'and' : 'to'} ${until}, then ${money(Math.ceil(c.monthly))}</div>
+           ${sp.now > 0.5 ? `<div class="tiny" style="margin-top:8px;color:var(--bad);font-weight:600">Plus ${money(Math.ceil(sp.now))} now, for what is due before ${fmtDay(c.start)}.</div>` : ''}
+           <div class="chips" style="margin-top:12px">${[2, 3, 4].map(n =>
+             `<button class="chip ${sp.over === n ? 'on' : ''}" data-act="spreadover" data-v="${n}">${n} months</button>`).join('')}</div>`
+        : `<div class="disp" style="font-size:30px">Nothing to catch up</div>
+           <div class="card-note" style="margin-top:2px">${money(Math.ceil(c.monthly))} a month from ${fmtDay(c.start)} covers it</div>`);
+  return `
+  ${balCard}
+  <div class="card in" style="margin-top:12px">
+    <div class="card-note">From ${fmtDay(c.start)}, every month</div>
+    <div class="disp" style="font-size:34px;margin-top:2px">${money(Math.ceil(c.monthly))}</div>
+    <div class="tiny muted" style="margin-top:4px">into ${ACCOUNT} covers every ${ACCOUNT} bill, for good</div>
+  </div>
+  <div class="card in" style="margin-top:12px">
+    <div class="seg" style="margin-bottom:14px">
+      <button class="${mode === 'now' ? 'on' : ''}" data-act="catchmode" data-v="now">Top up now</button>
+      <button class="${mode === 'spread' ? 'on' : ''}" data-act="catchmode" data-v="spread">Spread it</button>
+    </div>
+    ${result}
+  </div>
+  <div class="tiny muted" style="margin:12px 2px 0;line-height:1.5">Bills paid from ${ACCOUNT} or with no bank. Transfers on the 1st.</div>`;
 }
+const nthMonthLabel = (start, n) => { const [y, m] = start.split('-').map(Number); return new Date(y, m - 1 + n - 1, 1).toLocaleDateString('en-AU', { month:'short' }); };
 
 function saveBalance(){
   const raw = (document.getElementById('up-bal')?.value || '').replace(/[$,\s]/g, '');
   if (raw === '' || isNaN(+raw)){ toast('Type the balance in'); return; }
-  const before = bench();
   const amount = round(+raw, 2);
   store.update(st => {
     st.balance = { amount, at: today(), ts: Date.now() };
-    st.balanceLog = [{ at: today(), amount, expected: before ? round(before.start, 2) : null }, ...(st.balanceLog || [])].slice(0, 30);
+    st.balanceLog = [{ at: today(), amount }, ...(st.balanceLog || [])].slice(0, 30);
   });
-  // Only dated bills are taken off between updates, so a gap is worth knowing about.
-  const diff = before && before.since ? amount - before.start : 0;
-  toast(Math.abs(diff) < 1 ? 'Saved'
-    : `Saved. ${money(Math.abs(diff), 2)} ${diff > 0 ? 'more' : 'less'} than expected after the dated bills.`, 3600);
-  render();
+  toast('Saved'); render();
 }
 
 /* ---------------- summary ---------------- */
 export async function summary(){
   await store.load();
   migrate();
-  const bm = bench();
-  if (bm) return {
-    headline: money(bm.start) + ' in Up',
-    detail: bm.short ? `Short ${money(-bm.short.left)} on ${fmtDay(bm.short.date)}` : 'Covers the Up bills for 12 months',
-    badge: bm.short ? 'Short' : null,
+  const c = calc();
+  if (c) return {
+    headline: c.topUp > 0.5 ? `Top up ${money(Math.ceil(c.topUp))}` : 'Up is on track',
+    detail: `${money(Math.ceil(c.monthly))} a month into Up from ${fmtDay(c.start)}`,
+    badge: c.topUp > 0.5 ? 'Catch up' : null,
   };
   if (!store.get().incomes.length) return { headline:'Not set up', detail:'Add your income to get started' };
   const left = leftover();
@@ -188,18 +221,18 @@ function paintView(){
       <div>
         <div class="eyebrow">Money · Ledger</div>
         <h1 class="page-h1">${
-          tab==='plan' ? 'The plan' : tab==='fixed' ? 'Bills' : 'Goals'}</h1>
+          tab==='plan' ? 'The plan' : tab==='fixed' ? 'Bills' : tab==='catch' ? 'Catch-up' : 'Goals'}</h1>
       </div>
       <button class="chip" data-act="settings">${icon('settings',18)}</button>
     </div>
   </header>
 
   <div class="seg sticky" style="margin:16px 0">
-    ${[['plan','Plan'],['fixed','Bills'],['goals','Goals']].map(([v,l]) =>
+    ${[['plan','Plan'],['fixed','Bills'],['goals','Goals'],['catch','Catch-up']].map(([v,l]) =>
       `<button class="${tab===v?'on':''}" data-act="tab" data-v="${v}">${l}</button>`).join('')}
   </div>
 
-  ${tab==='plan' ? planHTML() : tab==='fixed' ? fixedHTML() : goalsHTML()}`;
+  ${tab==='plan' ? planHTML() : tab==='fixed' ? fixedHTML() : tab==='catch' ? catchHTML() : goalsHTML()}`;
 
   bind();
 }
@@ -269,7 +302,6 @@ function planHTML(){
     <button class="btn btn-plain btn-sm block" data-act="addincome">+ Add income</button>
   </div>
 
-  ${transferPlanHTML()}
 
   <div class="sec">Where it goes</div>
   <div class="card in">
@@ -285,98 +317,44 @@ function planHTML(){
   </div>`;
 }
 
-/* The point of the app: what to actually move on payday. */
-function transferPlanHTML(){
-  const s = store.get();
-  const funded = s.goals.filter(g => (g.monthly || 0) > 0);
-  if (!funded.length){
-    return `<div class="sec">Transfer plan</div>
-    <div class="card in">
-      <div class="card-note">
-        Set a monthly amount on a savings goal and this becomes a list of transfers to action
-        on payday — how much, and into which account.
-      </div>
-      <button class="btn btn-soft btn-sm block" style="margin-top:12px" data-act="gotogoals">Set up a goal</button>
-    </div>`;
-  }
-  // Group by destination bank so it maps to actual transfers you'd make.
-  const byBank = {};
-  funded.forEach(g => { (byBank[g.bank || 'Unassigned'] ||= []).push(g); });
-
-  return `
-  <div class="sec">Transfer plan · every month</div>
-  <div class="card in">
-    <div class="card-note" style="margin-bottom:12px">Move these on payday and the rest is yours to spend.</div>
-    ${Object.entries(byBank).map(([bank, gs]) => {
-      const total = gs.reduce((n,g) => n + g.monthly, 0);
-      return `<div style="padding:11px 0;border-bottom:1px solid var(--line-soft)">
-        <div class="spread">
-          <b style="font-size:14.5px">→ ${esc(bank)}</b>
-          <span class="mono" style="font-weight:800;color:var(--accent-1)">${money(total)}</span>
-        </div>
-        ${gs.map(g => `<div class="spread tiny muted" style="margin-top:4px">
-          <span>${esc(g.name)}</span><span class="mono">${money(g.monthly)}</span></div>`).join('')}
-      </div>`;
-    }).join('')}
-    <div class="spread" style="padding-top:12px">
-      <b>Total to move</b>
-      <b class="mono">${money(monthlyGoals())}</b>
-    </div>
-  </div>`;
-}
-
 const rowLine = (l, v) => `<div class="spread" style="padding:8px 0;border-bottom:1px solid var(--line-soft)">
   <span class="card-note">${l}</span><span class="mono" style="font-size:14.5px">${v}</span></div>`;
 
 /* ---------------- bills ----------------
-   Up balance (one line), the monthly total, the yearly ones you tick off,
-   then everything else by category. */
+   Two compact lists: regular ones, then the yearly ones you tick off. */
 function fixedHTML(){
   const rs = store.get().recurring, t = today();
-  // Soonest first; ones without a date at the end.
   const big = rs.filter(r => TICK_FREQ.has(r.freq)).sort((a, b) => (dueFor(a) || '9999').localeCompare(dueFor(b) || '9999'));
-  const rest = rs.filter(r => !TICK_FREQ.has(r.freq));
-  const bigM = big.reduce((n, r) => n + monthlyFor(r, t), 0);
-  const byCat = {};
-  rest.forEach(r => { (byCat[r.category || 'Other'] ||= []).push(r); });
-  const cats = Object.entries(byCat).sort((a, b) =>
-    b[1].reduce((n, r) => n + monthlyFor(r, t), 0) - a[1].reduce((n, r) => n + monthlyFor(r, t), 0));
-
-  const bigRow = r => {
-    const due = tickable(r) ? dueFor(r) : null, paid = tickable(r) && isPaid(r, t);
-    const late = due && due < t && !paid;
-    const sub = !tickable(r) ? 'Add a due date to tick it off'
-      : paid ? (due ? `Paid · next ${fmtDay(due)}` : 'Paid')
-      : late ? `<span style="color:var(--bad);font-weight:700">Due ${fmtDay(due)}</span>`
-      : `Due ${fmtDay(due)}`;
-    return `<div class="rowcard" style="gap:12px;${paid ? 'opacity:.62' : ''}">
-      ${tickable(r) ? `<button class="tick ${paid ? 'on' : ''}" data-act="paid" data-id="${r.id}" aria-label="${paid ? 'Mark not paid' : 'Mark paid'}: ${esc(r.name)}">${paid ? '✓' : ''}</button>` : ''}
-      <button class="grow" data-act="editfixed" data-id="${r.id}" style="background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;min-width:0">
-        <div class="spread" style="align-items:baseline"><b>${esc(r.name)}</b><span class="mono">${money(r.amount)}</span></div>
-        <div class="spread" style="align-items:baseline"><span class="sub">${sub}</span>
-          ${due ? `<span class="sub">${money(monthlyFor(r, t))}/mo</span>` : ''}</div>
+  const reg = rs.filter(r => !TICK_FREQ.has(r.freq)).sort((a, b) => toMonthly(b.amount, b.freq) - toMonthly(a.amount, a.freq));
+  const line = (r, left, sub, right) => `<div class="bill-row">
+      ${left}
+      <button class="grow" data-act="editfixed" data-id="${r.id}">
+        <span class="bill-name">${esc(r.name)}</span>${sub ? `<span class="bill-sub">${sub}</span>` : ''}
       </button>
+      <span class="mono">${right}</span>
     </div>`;
+  const notYet = r => r.start && r.start > t ? `starts ${fmtDay(r.start)}` : '';
+  const regRow = r => line(r, '', [r.freq !== 'month' ? `${money(r.amount)} a ${esc(FREQ_LABEL[r.freq] || r.freq)}` : '', notYet(r)].filter(Boolean).join(' · '),
+    money(toMonthly(r.amount, r.freq)));
+  const bigRow = r => {
+    const due = dueFor(r), paid = tickable(r) && isPaid(r, t), late = due && due < t && !paid;
+    const sub = !tickable(r) ? 'add a due date'
+      : paid ? (due ? `paid · next ${fmtDay(due)}` : 'paid')
+      : late ? `<span style="color:var(--bad);font-weight:700">due ${fmtDay(due)}</span>` : `due ${fmtDay(due)}`;
+    const tick = tickable(r) ? `<button class="tick ${paid ? 'on' : ''}" data-act="paid" data-id="${r.id}" aria-label="${paid ? 'Mark not paid' : 'Mark paid'}: ${esc(r.name)}">${paid ? '✓' : ''}</button>` : '<span class="tick-gap"></span>';
+    return line(r, tick, [sub, notYet(r)].filter(Boolean).join(' · '), money(r.amount));
   };
-  const row = r => `<button class="rowcard" data-act="editfixed" data-id="${r.id}" style="width:100%;text-align:left">
-      <div class="grow"><b>${esc(r.name)}</b>${r.freq !== 'month' ? `<span class="sub">${money(r.amount)} a ${esc(FREQ_LABEL[r.freq] || r.freq)}</span>` : ''}</div>
-      <span class="mono">${money(monthlyFor(r, t))}</span>
-    </button>`;
-
   return `
-  ${balanceHTML()}
-  <div class="card in" style="margin-top:12px">
+  <div class="card in">
     <div class="spread">
-      <div><div class="card-note">Bills this month</div>
+      <div><div class="card-note">Bills, each month</div>
         <div class="disp" style="font-size:30px;margin-top:2px">${money(monthlyFixed())}</div></div>
       <button class="btn btn-soft btn-sm" data-act="addfixed">+ Add</button>
     </div>
   </div>
   ${!rs.length ? empty(icon('note',34),'No bills yet.') : ''}
-  ${big.length ? `<div class="sec">Yearly · ${money(bigM)}/mo</div>
-    <div class="stack" style="gap:8px">${big.map(bigRow).join('')}</div>` : ''}
-  ${cats.map(([cat, items]) => `<div class="sec">${esc(cat)} · ${money(items.reduce((n, r) => n + monthlyFor(r, t), 0))}/mo</div>
-    <div class="stack" style="gap:8px">${items.map(row).join('')}</div>`).join('')}`;
+  ${reg.length ? `<div class="sec">Regular</div><div class="card in bill-list">${reg.map(regRow).join('')}</div>` : ''}
+  ${big.length ? `<div class="sec">Yearly</div><div class="card in bill-list">${big.map(bigRow).join('')}</div>` : ''}`;
 }
 const TICK_FREQ = new Set(['year', 'quarter', 'once']);
 
@@ -497,7 +475,7 @@ function editFixed(r){
   const s0 = store.get();
   const d = r || { name:'', amount:0, freq:'month', kind:'need', category:s0.categories[0], bank:s0.banks[0] };
   openSheet(`
-    <h2>${isNew ? 'Add fixed cost' : 'Edit fixed cost'}</h2>
+    <h2>${isNew ? 'Add a bill' : 'Edit bill'}</h2>
     <p class="sub">Anything that leaves your account without you deciding each time.</p>
     <label class="label">What is it</label>
     <input class="input" id="f-name" value="${esc(d.name)}" placeholder="Rent, gym, Spotify…">
@@ -507,8 +485,12 @@ function editFixed(r){
       <div><label class="label">How often</label>
         <select class="select" id="f-freq">${freqOptions(d.freq, true, true)}</select></div>
     </div>
-    <label class="label" style="margin-top:12px">Next due <span class="muted" style="font-weight:400">(optional, lands it on the day in the Up projection)</span></label>
-    <input class="input" type="date" id="f-next" value="${esc(d.next || '')}">
+    <div class="grid2" style="margin-top:12px">
+      <div><label class="label">Next due</label>
+        <input class="input" type="date" id="f-next" value="${esc(d.next || '')}"></div>
+      <div><label class="label">Starts <span class="muted" style="font-weight:400">(if not yet)</span></label>
+        <input class="input" type="date" id="f-start" value="${esc(d.start || '')}"></div>
+    </div>
 
     <label class="label" style="margin-top:16px">Category</label>
     <div class="chips">${s0.categories.map(c =>
@@ -538,7 +520,8 @@ function editFixed(r){
       if (!name || amt <= 0){ toast('Name and amount, please'); return; }
       const freq = sheetVal('f-freq'), next = sheetVal('f-next') || '';
       if (freq === 'once' && !next){ toast('A one-off needs its date'); return; }
-      const obj = { id: r?.id || uid(), name, amount:amt, freq, kind, category:cat, bank, next,
+      const start = sheetVal('f-start') || '';
+      const obj = { id: r?.id || uid(), name, amount:amt, freq, kind, category:cat, bank, next, ...(start ? { start } : {}),
         ...(r?.paidLog && r.next === next ? { paidLog: r.paidLog } : {}) };   // a new date starts fresh
       store.update(s => {
         const i = s.recurring.findIndex(x => x.id === obj.id);
@@ -657,11 +640,11 @@ function bind(){
     editincome: d => editIncome(store.get().incomes.find(x => x.id === d.id)),
     addfixed: () => editFixed(null),
     upsave: saveBalance,
-    uptoggle: () => { upOpen = !upOpen; render(); },
+    catchmode: d => { store.update(s => { s.catchMode = d.v; }); render(); },
+    spreadover: d => { store.update(s => { s.spreadOver = +d.v; }); render(); },
     paid: d => togglePaid(d.id),
     editfixed: d => editFixed(store.get().recurring.find(x => x.id === d.id)),
     addgoal: () => editGoal(null),
     editgoal: d => editGoal(store.get().goals.find(x => x.id === d.id)),
-    gotogoals: () => { tab = 'goals'; render(); },
   });
 }

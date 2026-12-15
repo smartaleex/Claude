@@ -206,3 +206,100 @@ export function benchmark({ balance, bills = [], today, windows = [30, 91, 365] 
   }
   return { start, since, sincePaid: f.past, rows, ahead, short, perDay };
 }
+
+/* ---------------- catch-up: get the account to a steady month ----------------
+   The aim: from a start month (next month by default) put the same amount
+   into the account every month and have every bill covered, for good.
+   That amount is each bill's steady monthly share. What it takes to get
+   there is worked out by playing the account forward day by day for two
+   years: transfers land on the 1st, dated bills on their dates, undated
+   ones take their monthly share on the 1st too (so they never drive the
+   catch-up; what is left of this month comes out today), bills with a
+   start date only from then, ticked-off yearly bills from their next date. The lowest point says how much
+   has to be in the account today. That gap can go in now, or be spread
+   over the first few transfers instead. */
+const SHARE = { week: 52 / 12, fortnight: 26 / 12, month: 1, quarter: 1 / 3, year: 1 / 12, once: 0 };
+const isDay = k => /^\d{4}-\d{2}-\d{2}$/.test(k || '');
+export const steadyMonthly = bills => bills.reduce((n, b) => n + (b.amount > 0 ? b.amount * (SHARE[b.freq] ?? 1) : 0), 0);
+export const firstOfNextMonth = today => { const [y, m] = parts(today); return key(m === 11 ? y + 1 : y, (m + 1) % 12, 1); };
+
+/** Every dated payment from today (overdue unpaid ones land today) to `end`, plus the evenly spread rate. */
+function outgoings(bills, today, end){
+  const byDay = new Map(), spread = [];
+  const put = (d, amt, name) => { const x = byDay.get(d) || { amt: 0, names: [] }; x.amt += amt; x.names.push(name); byDay.set(d, x); };
+  for (const b of bills){
+    if (!(b.amount > 0)) continue;
+    const from = isDay(b.start) ? b.start : null;
+    if (tickable(b)){
+      for (let d = dueFor(b), n = 0; d && d <= end && n < 400; n++){
+        if (!from || d >= from) put(d < today ? today : d, b.amount, b.name);
+        if (b.freq === 'once') break;
+        d = nextAfter(b, d);
+      }
+    } else if (isDay(b.next)){
+      for (const d of dueDates(b, today, end)) if (!from || d >= from) put(d, b.amount, b.name);
+    } else if (b.freq !== 'once'){
+      spread.push({ from: from || today, monthly: b.amount * (SHARE[b.freq] ?? 1), name: b.name });
+    }
+  }
+  return { byDay, spread };
+}
+
+/**
+ *   balance   what is in the account today
+ *   bills     the bills paid from it
+ *   start     first transfer day (default: the 1st of next month)
+ *   spreadOver  how many transfers a catch-up may be spread across
+ */
+export function catchUp({ balance, bills = [], today, start, spreadOver = 3, months = 24 }){
+  const S = isDay(start) ? start : firstOfNextMonth(today);
+  const M = steadyMonthly(bills);
+  const end = nthDue(S, 'month', months);
+  const { byDay, spread } = outgoings(bills, today, end);
+  const days = [];
+  for (let d = today; d <= end; d = addDays(d, 1)) days.push(d);
+
+  // Lowest point of the account for a lump now and extra on the first k transfers.
+  // Undated bills: what is left of this month comes out today, then a month's share on
+  // each 1st (or a part month from a start date that is not a 1st).
+  const monthLen = d => { const [y, m] = parts(d); return daysIn(y, m); };
+  const regular = new Map();
+  const charge = (d, amt) => regular.set(d, (regular.get(d) || 0) + amt);
+  for (const s of spread){
+    const f = s.from > today ? s.from : today, firstFull = f.endsWith('-01') ? f : firstOfNextMonth(f);
+    if (f < firstFull) charge(f, s.monthly * daysFrom(f, firstFull) / monthLen(f));
+    for (let d = firstFull; d <= end; d = firstOfNextMonth(d)) charge(d, s.monthly);
+  }
+  const run = (lump, extra = 0, k = 0) => {
+    let bal = balance + lump, low = Infinity, lowPre = Infinity, i = 0;
+    for (const d of days){
+      if (d >= S && d.endsWith('-01')){ bal += M + (i < k ? extra : 0); i++; }
+      const x = byDay.get(d); if (x) bal -= x.amt;
+      bal -= regular.get(d) || 0;
+      if (bal < low) low = bal;
+      if (d < S && bal < lowPre) lowPre = bal;
+    }
+    return { low, lowPre };
+  };
+  const base = run(0);
+  const topUp = Math.max(0, -base.low);
+  const beforeStart = Math.max(0, -base.lowPre);          // has to go in before the first transfer whatever
+  // Bills before the first transfer, to name them.
+  const soon = [...byDay.entries()].filter(([d]) => d < S).sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, x]) => ({ date, amount: x.amt, names: x.names }));
+  const restOfMonth = [...regular.entries()].filter(([d]) => d < S).reduce((n, [, a]) => n + a, 0);
+
+  // Spreading: the least extra on each of the first k transfers that never runs dry.
+  let extra = 0;
+  if (topUp > beforeStart + 0.005){
+    let lo = 0, hi = topUp;
+    for (let n = 0; n < 50; n++){ const mid = (lo + hi) / 2; if (run(beforeStart, mid, spreadOver).low >= -0.005) hi = mid; else lo = mid; }
+    extra = hi;
+  }
+  return {
+    start: S, monthly: M, have: balance,
+    need: balance + topUp, topUp, spare: topUp > 0 ? 0 : base.low,
+    spread: { over: spreadOver, now: beforeStart, extra, first: M + extra, until: nthDue(S, 'month', spreadOver) },
+    soon, restOfMonth,
+  };
+}

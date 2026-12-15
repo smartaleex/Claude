@@ -1,6 +1,6 @@
 /* Bills against a bank balance: due dates, repeats, and the balance played forward. */
 import { ok, done } from '../lib.mjs';
-import { nthDue, dueDates, nextDue, forecast, byDay, nextBig, weeklyReserve, daysFrom, benchmark, dueFor, isPaid, monthlyFor, tickable } from '../../assets/js/core/bills.js';
+import { nthDue, dueDates, nextDue, forecast, byDay, nextBig, weeklyReserve, daysFrom, benchmark, dueFor, isPaid, monthlyFor, tickable, catchUp, steadyMonthly, firstOfNextMonth } from '../../assets/js/core/bills.js';
 
 ok(nthDue('2027-01-31', 'month', 1) === '2027-02-28' && nthDue('2027-01-31', 'month', 2) === '2027-03-31', 'monthly keeps the 31st, clamped in February');
 ok(nthDue('2028-02-29', 'year', 1) === '2029-02-28', 'a leap-day yearly bill lands on 28 Feb');
@@ -88,4 +88,35 @@ for (const it of [{ name: 'Rates', amount: 1900, freq: 'year' }, { name: 'Power'
   ok(Math.abs(monthlyFor(it, '2026-12-15') - it.amount * (it.freq === 'year' ? 1 / 12 : 1 / 3)) < 1e-9, `and it counts its plain monthly share: ${it.name}`);
 }
 ok(nthDue(undefined, 'year', 1) === null && dueDates({ freq: 'year' }, '2026-01-01', '2027-01-01').length === 0, 'no anchor date never throws');
+
+// catch-up: one steady amount from next month, and what it takes to get there
+{
+  const carPaid = [
+    { name: 'Roadside', amount: 250, freq: 'year', next: '2026-12-25', paidLog: [{ due: '2026-12-25', on: '2026-12-15' }] },
+    { name: 'NRMA', amount: 1800, freq: 'year', next: '2027-04-01' }, { name: 'Green slip', amount: 602, freq: 'year', next: '2027-04-01' },
+    { name: 'Pink slip', amount: 55, freq: 'year', next: '2027-04-01' }, { name: 'Rego', amount: 463, freq: 'year', next: '2027-04-01' },
+  ];
+  ok(firstOfNextMonth('2026-12-15') === '2027-01-01' && firstOfNextMonth('2027-01-31') === '2027-02-01', 'starts on the 1st of next month');
+  let c = catchUp({ balance: 1000, bills: carPaid, today: '2026-12-15' });
+  ok(Math.abs(c.monthly - 3170 / 12) < 1e-9, 'steady: 3,170 a year is 264.17 a month');
+  // 1 April: four transfers (Jan to Apr, the 1st lands before the bills) = 1,056.67 against 2,920
+  ok(Math.abs(c.topUp - (2920 - 4 * 3170 / 12 - 1000)) < 0.01, 'top up now: 863.33 so 1 April is covered');
+  ok(Math.abs(c.spread.extra * 3 - c.topUp) < 0.05 && c.spread.now === 0, 'or spread: 287.78 extra on Jan, Feb, Mar');
+  c = catchUp({ balance: 1000, bills: carPaid, today: '2026-12-15', spreadOver: 2 });
+  ok(Math.abs(c.spread.extra * 2 - c.topUp) < 0.05, 'over 2 months: 431.67 extra each');
+  c = catchUp({ balance: 5000, bills: carPaid, today: '2026-12-15' });
+  ok(c.topUp === 0 && c.spare > 0, 'enough in already: nothing to top up');
+  // a mortgage that starts in January is paid by the January transfer, not today's balance
+  const withHome = [...carPaid, { name: 'Mortgage', amount: 2400, freq: 'month', start: '2027-01-01' }];
+  c = catchUp({ balance: 1000, bills: withHome, today: '2026-12-15' });
+  ok(Math.abs(c.monthly - (2400 + 3170 / 12)) < 1e-9 && Math.abs(c.topUp - 863.333) < 0.01, 'a mortgage starting next month raises the monthly, not the top-up');
+  // a regular bill already running: the rest of this month comes from today's balance
+  const groc = [...carPaid, { name: 'Groceries', amount: 250, freq: 'week' }];
+  c = catchUp({ balance: 300, bills: groc, today: '2026-12-15' });
+  const rest = 250 * 52 / 12 * 17 / 31;
+  ok(Math.abs(c.restOfMonth - rest) < 0.01, 'groceries for the rest of December: 17 of 31 days');
+  ok(Math.abs(c.spread.now - (rest - 300)) < 0.01, 'what cannot wait for January has to go in now even when spreading');
+  ok(catchUp({ balance: 0, bills: [], today: '2026-12-15' }).topUp === 0, 'no bills, nothing to do');
+  ok(steadyMonthly([{ amount: 320, freq: 'once' }]) === 0, 'a one-off is not part of the steady amount');
+}
 done('bills');

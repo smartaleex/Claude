@@ -904,3 +904,13 @@ canvas{ display:block; }
 .tick{ flex:none; width:30px; height:30px; border-radius:50%; border:2px solid var(--line); background:transparent;
   color:var(--on-accent); font-weight:800; font-size:15px; line-height:1; display:grid; place-items:center; transition:background .15s, border-color .15s; }
 .tick.on{ background:var(--good); border-color:var(--good); }
+/* Ledger: compact bill lists */
+.bill-list{ padding:4px 14px; }
+.bill-row{ display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--line-soft); min-height:44px; }
+.bill-row:last-child{ border-bottom:0; }
+.bill-row > button.grow{ background:none; border:0; padding:0; color:inherit; font:inherit; text-align:left; min-width:0; display:flex; flex-direction:column; }
+.bill-name{ font-weight:600; font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.bill-sub{ font-size:12.5px; color:var(--muted); margin-top:1px; }
+.bill-row .mono{ font-size:14.5px; white-space:nowrap; }
+.bill-row .tick{ width:26px; height:26px; font-size:13px; }
+.tick-gap{ width:26px; flex:none; }
