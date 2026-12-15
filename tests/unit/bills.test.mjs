@@ -1,0 +1,46 @@
+/* Bills against a bank balance: due dates, repeats, and the balance played forward. */
+import { ok, done } from '../lib.mjs';
+import { nthDue, dueDates, nextDue, forecast, byDay, nextBig, weeklyReserve, daysFrom } from '../../assets/js/core/bills.js';
+
+ok(nthDue('2027-01-31', 'month', 1) === '2027-02-28' && nthDue('2027-01-31', 'month', 2) === '2027-03-31', 'monthly keeps the 31st, clamped in February');
+ok(nthDue('2028-02-29', 'year', 1) === '2029-02-28', 'a leap-day yearly bill lands on 28 Feb');
+ok(nthDue('2026-12-25', 'year', 1) === '2027-12-25', 'yearly');
+ok(nthDue('2026-12-28', 'fortnight', 1) === '2027-01-11', 'fortnightly crosses the year');
+ok(nthDue('2026-11-30', 'quarter', 1) === '2027-02-28', 'quarterly, clamped');
+ok(JSON.stringify(dueDates({ next: '2026-12-25', freq: 'year' }, '2026-12-15', '2027-12-31')) === '["2026-12-25","2027-12-25"]', 'due dates in a window');
+ok(dueDates({ next: '2027-04-01', freq: 'once' }, '2026-12-15', '2030-01-01').length === 1, 'a one-off happens once');
+ok(dueDates({ freq: 'year' }, '2026-12-15', '2030-01-01').length === 0, 'no date, not in the forecast');
+ok(nextDue({ next: '2025-04-01', freq: 'year' }, '2026-12-15') === '2027-04-01', 'an old anchor rolls on to the next one');
+
+const car = [
+  { id: 'r', name: 'Roadside assistance', amount: 250, freq: 'year', next: '2026-12-25' },
+  { id: 'i', name: 'NRMA car insurance', amount: 1800, freq: 'year', next: '2027-04-01' },
+  { id: 'g', name: 'Green slip (CTP)', amount: 602, freq: 'year', next: '2027-04-01' },
+  { id: 'p', name: 'Pink slip (mechanic)', amount: 55, freq: 'year', next: '2027-04-01' },
+  { id: 'n', name: 'Rego (Service NSW)', amount: 463, freq: 'year', next: '2027-04-01' },
+];
+let f = forecast({ balance: { amount: 5000, at: '2026-12-15' }, bills: car, today: '2026-12-15' });
+ok(f.now === 5000, 'on the day it is entered, the balance is the balance');
+ok(f.ahead[0].name === 'Roadside assistance' && f.ahead[0].after === 4750, 'roadside on 25 Dec leaves 4,750');
+const apr = byDay(f.ahead).find(d => d.date === '2027-04-01');
+ok(apr.items.length === 4 && -apr.out === 2920 && apr.after === 1830, '1 April: four bills, 2,920 out, leaves 1,830');
+f = forecast({ balance: { amount: 5000, at: '2026-12-15' }, bills: car, today: '2026-12-26' });
+ok(f.now === 4750 && f.past.length === 1, 'after 25 Dec the account should hold 4,750 without anything being ticked off');
+f = forecast({ balance: { amount: 5000, at: '2026-12-25' }, bills: car, today: '2026-12-25' });
+ok(f.now === 5000 && f.ahead[0].date !== '2026-12-25', 'a bill due on the day the balance is entered counts as already out');
+
+// with pay
+const pay = [{ id: 'sal', name: 'Salary', amount: 2000, freq: 'fortnight', next: '2026-12-18' }];
+f = forecast({ balance: { amount: 1000, at: '2026-12-15' }, bills: car, incomes: pay, today: '2027-01-01' });
+ok(f.now === 1000 + 2000 * 2 - 250, 'pay days count in: 1 Jan expects ' + f.now);
+const same = forecast({ balance: { amount: 0, at: '2026-12-15' }, bills: [{ id: 'b', name: 'B', amount: 100, freq: 'once', next: '2026-12-18' }], incomes: pay, today: '2026-12-15' });
+ok(same.ahead[0].kind === 'pay', 'on the same day, pay lands before the bill');
+
+// put aside
+const big = nextBig(forecast({ balance: { amount: 500, at: '2026-12-15' }, bills: car, today: '2026-12-15' }).ahead, '2026-12-15');
+ok(big.date === '2027-04-01' && big.total === 2920 && big.days === daysFrom('2026-12-15', '2027-04-01'), 'the next big day is 1 April, 2,920');
+ok(Math.round(big.perWeek) === Math.round(2920 / (big.days / 7)), `put aside ${Math.round(big.perWeek)} a week`);
+ok(big.after === 500 - 250 - 2920, 'and the balance after it shows the shortfall');
+ok(Math.round(weeklyReserve(car)) === Math.round(3170 / 52), 'yearly bills cost 3,170 / 52 a week to keep aside');
+ok(forecast({ balance: null, bills: car, today: '2026-12-15' }).now === null, 'no balance, no expected figure');
+done('bills');

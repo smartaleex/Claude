@@ -6,12 +6,18 @@
    coffee". So it models income, fixed costs and savings goals, then
    produces a transfer plan you can action in your banking app.
 
+   Bills: any fixed cost or income can carry its next due date. With the
+   bank balance entered once, Ledger plays every dated bill and pay day
+   forward (core/bills.js): what the account should hold now, and after
+   each bill coming up, so the big yearly ones are not a surprise.
+
    All arithmetic is local and deterministic. AI is used only where a
    number genuinely has to be looked up — stamp duty and the government
    fees that go with it, which vary by state, price and buyer status.
    ============================================================ */
 
-import { Slice, uid } from '../core/store.js';
+import { Slice, uid, today } from '../core/store.js';
+import { forecast, nextBig, weeklyReserve, nextDue } from '../core/bills.js';
 import { ask } from '../core/ai.js';
 import {
   esc, money, round, toast, openSheet, closeSheet, sheetVal, sheetNum,
@@ -34,7 +40,19 @@ const store = new Slice('ledger', {
   income: { amount: 0, freq: 'month' },   // legacy single income, migrated
   spends: [],
   cats: [],
+  balance: null,     // { amount, at (day key), bank }: what was in the account that day
+  balanceLog: [],    // { at, amount, expected }: each time it was checked
+  seeded: {},        // one-off loads already done, so a deleted item stays deleted
 });
+
+/* The car bills from Alex's notes (15 Dec 2026), loaded once. */
+const CAR_BILLS = [
+  { name:'Roadside assistance', amount:250,  next:'2026-12-25' },
+  { name:'NRMA car insurance',  amount:1800, next:'2027-04-01' },
+  { name:'Green slip (CTP)',    amount:602,  next:'2027-04-01' },
+  { name:'Pink slip (mechanic)', amount:55,  next:'2027-04-01' },
+  { name:'Rego (Service NSW)',  amount:463,  next:'2027-04-01' },
+];
 
 let tab = 'plan';
 let root = null;
@@ -43,10 +61,10 @@ let root = null;
    Weekly to monthly is 52/12 (4.333), NOT x4. A year has 52 weeks, not
    48, so $400/week is $1,733/month rather than $1,600 — budget the
    naive figure and you're $1,600 short by December. */
-const PER_MONTH = { week: 52/12, fortnight: 26/12, month: 1, quarter: 1/3, year: 1/12 };
+const PER_MONTH = { week: 52/12, fortnight: 26/12, month: 1, quarter: 1/3, year: 1/12, once: 0 };
 const toMonthly = (amt, freq) => (amt || 0) * (PER_MONTH[freq] ?? 1);
 
-const FREQ_LABEL = { week:'week', fortnight:'fortnight', month:'month', quarter:'quarter', year:'year' };
+const FREQ_LABEL = { week:'week', fortnight:'fortnight', month:'month', quarter:'quarter', year:'year', once:'one-off' };
 
 /** Human-readable working, so the conversion doesn't look like a bug. */
 const conversionNote = (amt, freq) => {
@@ -55,6 +73,7 @@ const conversionNote = (amt, freq) => {
   if (freq === 'fortnight') return `${money(amt)} × 26 ÷ 12`;
   if (freq === 'quarter')   return `${money(amt)} ÷ 3`;
   if (freq === 'year')      return `${money(amt)} ÷ 12`;
+  if (freq === 'once')      return 'One-off: in the bills forecast, not the monthly total';
   return '';
 };
 
@@ -69,7 +88,26 @@ function migrate(){
   }
   if (!s.banks?.length)      store.update(st => { st.banks = [...DEFAULT_BANKS]; });
   if (!s.categories?.length) store.update(st => { st.categories = [...DEFAULT_CATEGORIES]; });
+  if (!store.get().seeded?.car2026) store.update(st => {
+    st.seeded = { ...(st.seeded || {}), car2026: true };
+    for (const b of CAR_BILLS){
+      if (st.recurring.some(r => r.name.toLowerCase() === b.name.toLowerCase())) continue;
+      st.recurring.push({ id:uid(), ...b, freq:'year', kind:'need', category:'Transport', bank:'' });
+    }
+  });
 }
+
+/* ---------------- bills forecast ---------------- */
+const fc = () => {
+  const s = store.get();
+  return forecast({ balance: s.balance, bills: s.recurring, incomes: s.incomes, today: today() });
+};
+const fmtDay = (k, withYear) => {
+  const [y, m, d] = k.split('-').map(Number);
+  const t = new Date(y, m - 1, d);
+  return t.toLocaleDateString('en-AU', { weekday:'short', day:'numeric', month:'short', ...(withYear || y !== new Date().getFullYear() ? { year:'numeric' } : {}) });
+};
+const inDays = n => n === 0 ? 'today' : n === 1 ? 'tomorrow' : n < 14 ? `in ${n} days` : n < 70 ? `in ${Math.round(n / 7)} weeks` : `in ${Math.round(n / 30.4)} months`;
 
 const monthlyIncome = () => store.get().incomes.reduce((n,i) => n + toMonthly(i.amount, i.freq), 0);
 const monthlyFixed  = () => store.get().recurring.reduce((n,r) => n + toMonthly(r.amount, r.freq), 0);
@@ -167,7 +205,14 @@ export function modelScenario(sc){
 export async function summary(){
   await store.load();
   migrate();
-  if (!store.get().incomes.length) return { headline:'Not set up', detail:'Add your income to get started' };
+  const f = fc(), next = f.ahead.find(e => e.kind === 'bill');
+  const nextLine = next ? `Next: ${next.name} ${money(-next.amount)}, ${fmtDay(next.date)}` : '';
+  if (f.hasBalance) return {
+    headline: money(f.now) + ' in the bank',
+    detail: nextLine || 'No bills dated yet',
+    badge: f.low && f.low.after < 0 ? 'Short' : null,
+  };
+  if (!store.get().incomes.length) return { headline:'Not set up', detail: nextLine || 'Add your income to get started' };
   const left = leftover();
   return {
     headline: money(left) + ' spare',
@@ -191,7 +236,7 @@ function paintView(){
       <div>
         <div class="eyebrow">Money · Ledger</div>
         <h1 class="page-h1">${
-          tab==='plan' ? 'The plan' : tab==='fixed' ? 'Fixed costs' :
+          tab==='plan' ? 'The plan' : tab==='bills' ? 'Bills' : tab==='fixed' ? 'Fixed costs' :
           tab==='goals' ? 'Goals' : 'The house'}</h1>
       </div>
       <button class="chip" data-act="settings">${icon('settings',18)}</button>
@@ -199,11 +244,11 @@ function paintView(){
   </header>
 
   <div class="seg sticky" style="margin:16px 0">
-    ${[['plan','Plan'],['fixed','Fixed'],['goals','Goals'],['house','House']].map(([v,l]) =>
+    ${[['plan','Plan'],['bills','Bills'],['fixed','Fixed'],['goals','Goals'],['house','House']].map(([v,l]) =>
       `<button class="${tab===v?'on':''}" data-act="tab" data-v="${v}">${l}</button>`).join('')}
   </div>
 
-  ${tab==='plan' ? planHTML() : tab==='fixed' ? fixedHTML()
+  ${tab==='plan' ? planHTML() : tab==='bills' ? billsHTML() : tab==='fixed' ? fixedHTML()
    : tab==='goals' ? goalsHTML() : houseHTML()}`;
 
   bind();
@@ -333,6 +378,106 @@ function transferPlanHTML(){
 const rowLine = (l, v) => `<div class="spread" style="padding:8px 0;border-bottom:1px solid var(--line-soft)">
   <span class="card-note">${l}</span><span class="mono" style="font-size:14.5px">${v}</span></div>`;
 
+/* ---------------- bills: the balance played forward ---------------- */
+function billsHTML(){
+  const s = store.get(), f = fc(), t = today();
+  const big = nextBig(f.ahead, t);
+  const dated = s.recurring.filter(r => r.next);
+  const reserve = weeklyReserve(dated);
+  const undated = s.recurring.filter(r => !r.next && r.freq !== 'once');
+  const out = f.past.filter(e => e.amount < 0).reduce((n, e) => n - e.amount, 0);
+  const inn = f.past.filter(e => e.amount > 0).reduce((n, e) => n + e.amount, 0);
+
+  const balCard = f.hasBalance ? `
+  <div class="card in">
+    <div class="card-note">Should be in the account now</div>
+    <div class="disp" style="font-size:34px;margin-top:2px;${f.now < 0 ? 'color:var(--bad)' : ''}">${money(f.now, 2)}</div>
+    <div class="tiny muted" style="margin-top:6px;line-height:1.5">
+      ${money(s.balance.amount, 2)} on ${fmtDay(s.balance.at)}${out || inn ? `, then ${out ? `${money(out)} of bills out` : ''}${out && inn ? ' and ' : ''}${inn ? `${money(inn)} pay in` : ''}` : ', nothing due since'}.
+    </div>
+    <button class="btn btn-plain btn-sm block" style="margin-top:12px" data-act="setbal">Check it against the real balance</button>
+  </div>` : `
+  <div class="card in">
+    <div class="card-title">What is in the account right now?</div>
+    <p class="card-note" style="margin:8px 0 14px">Enter it once. Each bill below then comes off on its date, so you can see what the account should hold before and after the big ones.</p>
+    <button class="btn btn-primary block" data-act="setbal">Enter the balance</button>
+  </div>`;
+
+  const bigCard = big ? `
+  <div class="card in" style="margin-top:12px">
+    <div class="spread"><div class="card-note">Next big day</div><span class="badge">${inDays(big.days)}</span></div>
+    <div class="disp" style="font-size:24px;margin-top:4px">${money(big.total)} on ${fmtDay(big.date)}</div>
+    <div class="tiny muted" style="margin-top:4px;line-height:1.5">${[...big.items].sort((a, b) => a.amount - b.amount).map(e => esc(e.name)).join(', ')}</div>
+    <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line-soft);line-height:1.5">
+      ${f.hasBalance
+        ? (big.after >= 0
+            ? `The account covers it, with <b>${money(big.after)}</b> left after.`
+            : `<b style="color:var(--bad)">Short by ${money(-big.after)}</b> on the day. Put aside <b>${money(Math.ceil(-big.after / Math.max(1, big.days / 7)))} a week</b> from now to cover it.`)
+        : `To have it ready, put aside <b>${money(Math.ceil(big.perWeek))} a week</b> from now.`}
+    </div>
+  </div>` : '';
+
+  // the timeline, by month
+  let month = '';
+  const rows = f.ahead.map(e => {
+    const [y, m] = e.date.split('-');
+    const head = `${y}-${m}` !== month ? (month = `${y}-${m}`, `<div class="sec">${new Date(+y, +m - 1, 1).toLocaleDateString('en-AU', { month:'long', year:'numeric' })}</div>`) : '';
+    const bill = e.kind === 'bill';
+    return `${head}<button class="rowcard" data-act="${bill ? 'editfixed' : 'editincome'}" data-id="${e.id}" style="width:100%;text-align:left">
+      <div class="grow">
+        <div class="spread" style="align-items:baseline"><b>${esc(e.name)}</b>
+          <span class="mono" style="color:${bill ? 'var(--ink)' : 'var(--good)'}">${bill ? '−' : '+'}${money(Math.abs(e.amount), 2)}</span></div>
+        <div class="spread" style="align-items:baseline"><span class="sub">${fmtDay(e.date)}</span>
+          ${f.hasBalance ? `<span class="sub" style="${e.after < 0 ? 'color:var(--bad);font-weight:700' : ''}">leaves ${money(e.after)}</span>` : ''}</div>
+      </div>
+    </button>`;
+  }).join('');
+
+  return `
+  ${balCard}
+  ${bigCard}
+  ${reserve ? `<div class="tiny muted in" style="margin:12px 2px 0;line-height:1.5">Your yearly and quarterly bills come to <b>${money(Math.ceil(reserve))} a week</b> to keep aside for good, ${money(Math.round(reserve * 52))} a year.</div>` : ''}
+  <div class="spread" style="margin-top:18px"><div class="sec" style="margin:0">Next 12 months</div>
+    <button class="btn btn-soft btn-sm" data-act="addbill">+ Add a bill</button></div>
+  ${f.ahead.length ? `<div class="stack" style="gap:8px">${rows}</div>`
+    : empty(icon('note', 34), 'No dated bills yet.<br>Add one with its next due date.')}
+  ${undated.length ? `<div class="tiny muted" style="margin-top:14px;line-height:1.5">${undated.length} fixed cost${undated.length === 1 ? ' has' : 's have'} no due date, so ${undated.length === 1 ? 'it is' : 'they are'} not in this forecast: ${undated.slice(0, 4).map(r => esc(r.name)).join(', ')}${undated.length > 4 ? '…' : ''}. Add a date in Fixed.</div>` : ''}
+  ${!s.incomes.some(i => i.next) ? `<div class="tiny muted" style="margin-top:10px;line-height:1.5">Pay days are not in here yet, so the balance only goes down. Give your income a next pay day to count it in.</div>
+    <button class="btn btn-plain btn-sm block" style="margin-top:8px" data-act="${s.incomes.length ? 'editincome' : 'addincome'}" ${s.incomes[0] ? `data-id="${s.incomes[0].id}"` : ''}>${s.incomes.length ? 'Add a pay day' : 'Add your income'}</button>` : ''}`;
+}
+
+/** Enter the real balance. Shows how far it is from what the app expected. */
+function openBalance(){
+  const f = fc();
+  const expected = f.hasBalance ? f.now : null;
+  openSheet(`
+    <h2>What is in the account?</h2>
+    <p class="sub">The figure in your banking app right now. Bills due today count as already out.</p>
+    <label class="label">Balance today</label>
+    <input class="input" type="number" inputmode="decimal" step="0.01" id="b-amt" value="" placeholder="${expected != null ? round(expected, 2) : '0'}">
+    ${expected != null ? `<div class="tiny muted" style="margin-top:8px">Ledger expects ${money(expected, 2)}.</div>` : ''}
+    <button class="btn btn-primary block" style="margin-top:18px" data-act="save">Save</button>
+    <button class="btn btn-ghost block" data-act="close">Cancel</button>`);
+  setTimeout(() => document.getElementById('b-amt')?.focus(), 250);
+  bindActions(document.querySelector('.sheet'), {
+    save: () => {
+      const raw = sheetVal('b-amt').trim();
+      if (raw === '' || isNaN(+raw)){ toast('Type the balance in'); return; }
+      const amount = round(+raw, 2);
+      store.update(st => {
+        st.balance = { amount, at: today() };
+        st.balanceLog = [{ at: today(), amount, expected }, ...(st.balanceLog || [])].slice(0, 30);
+      });
+      closeSheet();
+      const diff = expected == null ? 0 : amount - expected;
+      toast(expected == null || Math.abs(diff) < 1 ? 'Balance saved'
+        : `${money(Math.abs(diff), 2)} ${diff > 0 ? 'more' : 'less'} than expected. Something ${diff > 0 ? 'came in' : 'went out'} that Ledger does not know about.`, 4200);
+      render();
+    },
+    close: closeSheet,
+  });
+}
+
 /* ---------------- fixed costs ---------------- */
 function fixedHTML(){
   const s = store.get();
@@ -372,7 +517,8 @@ function fixedHTML(){
               <b>${esc(r.name)}</b>
               ${r.bank ? `<span class="badge neutral">${esc(r.bank)}</span>` : ''}
             </div>
-            <span class="sub">${money(r.amount)} / ${esc(FREQ_LABEL[r.freq]||r.freq)} → <b>${money(toMonthly(r.amount,r.freq))}</b> a month</span>
+            <span class="sub">${r.freq === 'once' ? `${money(r.amount)} one-off` : `${money(r.amount)} / ${esc(FREQ_LABEL[r.freq]||r.freq)} → <b>${money(toMonthly(r.amount,r.freq))}</b> a month`}${
+              r.next && nextDue(r, today()) ? ` · next ${fmtDay(nextDue(r, today()))}` : ''}</span>
             ${note ? `<span class="sub" style="font-size:11.5px;opacity:.75">${note}</span>` : ''}
           </div>
           <span class="caret">›</span>
@@ -836,9 +982,9 @@ function editScenario(sc){
 }
 
 /* ---------------- income / fixed / goal editors ---------------- */
-const freqOptions = (sel, withQuarter) =>
+const freqOptions = (sel, withQuarter, withOnce) =>
   [['week','Weekly'],['fortnight','Fortnightly'],['month','Monthly'],
-   ...(withQuarter ? [['quarter','Quarterly']] : []),['year','Yearly']]
+   ...(withQuarter ? [['quarter','Quarterly']] : []),['year','Yearly'], ...(withOnce ? [['once','Just once']] : [])]
   .map(([v,l]) => `<option value="${v}" ${sel===v?'selected':''}>${l}</option>`).join('');
 
 const bankChips = (sel, act) => store.get().banks
@@ -858,6 +1004,8 @@ function editIncome(inc){
       <div><label class="label">How often</label>
         <select class="select" id="i-freq">${freqOptions(d.freq)}</select></div>
     </div>
+    <label class="label" style="margin-top:12px">Next pay day <span class="muted" style="font-weight:400">(optional, puts pay days in the bills forecast)</span></label>
+    <input class="input" type="date" id="i-next" value="${esc(d.next || '')}">
     <label class="label" style="margin-top:16px">Lands in</label>
     <div class="chips">${bankChips(d.bank,'bank')}</div>
     <button class="btn btn-primary block" style="margin-top:18px" data-act="save">${isNew?'Add':'Save'}</button>
@@ -870,7 +1018,7 @@ function editIncome(inc){
     save: () => {
       const name = sheetVal('i-name').trim(), amt = sheetNum('i-amt');
       if (!name || amt <= 0){ toast('Name and amount, please'); return; }
-      const obj = { id: inc?.id || uid(), name, amount:amt, freq:sheetVal('i-freq'), bank };
+      const obj = { id: inc?.id || uid(), name, amount:amt, freq:sheetVal('i-freq'), bank, next:sheetVal('i-next') || '' };
       store.update(s => {
         const i = s.incomes.findIndex(x => x.id === obj.id);
         if (i >= 0) s.incomes[i] = obj; else s.incomes.push(obj);
@@ -885,12 +1033,12 @@ function editIncome(inc){
   });
 }
 
-function editFixed(r){
+function editFixed(r, preset){
   const isNew = !r;
   const s0 = store.get();
-  const d = r || { name:'', amount:0, freq:'month', kind:'need', category:s0.categories[0], bank:s0.banks[0] };
+  const d = r || { name:'', amount:0, freq:'month', kind:'need', category:s0.categories[0], bank:s0.banks[0], ...(preset || {}) };
   openSheet(`
-    <h2>${isNew ? 'Add fixed cost' : 'Edit fixed cost'}</h2>
+    <h2>${isNew ? (d.next !== undefined ? 'Add a bill' : 'Add fixed cost') : 'Edit fixed cost'}</h2>
     <p class="sub">Anything that leaves your account without you deciding each time.</p>
     <label class="label">What is it</label>
     <input class="input" id="f-name" value="${esc(d.name)}" placeholder="Rent, gym, Spotify…">
@@ -898,8 +1046,10 @@ function editFixed(r){
       <div><label class="label">Amount</label>
         <input class="input" type="number" inputmode="decimal" id="f-amt" value="${d.amount||''}"></div>
       <div><label class="label">How often</label>
-        <select class="select" id="f-freq">${freqOptions(d.freq, true)}</select></div>
+        <select class="select" id="f-freq">${freqOptions(d.freq, true, true)}</select></div>
     </div>
+    <label class="label" style="margin-top:12px">Next due <span class="muted" style="font-weight:400">(puts it in the bills forecast)</span></label>
+    <input class="input" type="date" id="f-next" value="${esc(d.next || '')}">
 
     <label class="label" style="margin-top:16px">Category</label>
     <div class="chips">${s0.categories.map(c =>
@@ -927,7 +1077,9 @@ function editFixed(r){
     save: () => {
       const name = sheetVal('f-name').trim(), amt = sheetNum('f-amt');
       if (!name || amt <= 0){ toast('Name and amount, please'); return; }
-      const obj = { id: r?.id || uid(), name, amount:amt, freq:sheetVal('f-freq'), kind, category:cat, bank };
+      const freq = sheetVal('f-freq'), next = sheetVal('f-next') || '';
+      if (freq === 'once' && !next){ toast('A one-off needs its date'); return; }
+      const obj = { id: r?.id || uid(), name, amount:amt, freq, kind, category:cat, bank, next };
       store.update(s => {
         const i = s.recurring.findIndex(x => x.id === obj.id);
         if (i >= 0) s.recurring[i] = obj; else s.recurring.push(obj);
@@ -1044,6 +1196,9 @@ function bind(){
     addincome: () => editIncome(null),
     editincome: d => editIncome(store.get().incomes.find(x => x.id === d.id)),
     addfixed: () => editFixed(null),
+    addbill: () => editFixed(null, { freq:'year', next:'' }),
+    setbal: openBalance,
+    gobills: () => { tab = 'bills'; render(); },
     editfixed: d => editFixed(store.get().recurring.find(x => x.id === d.id)),
     addgoal: () => editGoal(null),
     editgoal: d => editGoal(store.get().goals.find(x => x.id === d.id)),

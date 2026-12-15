@@ -76,6 +76,7 @@ assets/
       musclemap.js        front and back of the body shaded by sets (pure: counting and an SVG string)
       anatomy.js          the anatomical figure it paints on: one path per muscle (MIT paths, see header)
       pump.js             post-workout photos: which session a photo followed, what it pumped, the wording
+      bills.js            due dates and the bank balance played forward (pure)
       scratch.js          scratchies rules (pure): sources, caps, odds, pity, claim, buy
       sfx.js              synthesised sounds: scratch noise, reveal chimes
       foodlib.js          your foods: per-100 maths, calorie check, matching, barcodes, Open Food Facts

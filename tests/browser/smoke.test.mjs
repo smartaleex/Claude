@@ -2,7 +2,7 @@ import { launch, ok, done } from '../lib.mjs';
 const { b, p, errs, url } = await launch();
 const URL = url + 'index.html';
 await p.goto(URL,{waitUntil:'domcontentloaded'}); await p.waitForTimeout(1200);
-const apps = { day:['today','reset','trend'], fuel:['today','history','trends'], forge:['plan','goal','photos','log'], clear:['today','trend','why'], cryptic:['today','archive','learn'], shout:['roster','plans'], ledger:['plan','fixed','goals','house'], vale:['learn','drill','talk'] };
+const apps = { day:['today','reset','trend'], fuel:['today','history','trends'], forge:['plan','goal','photos','log'], clear:['today','trend','why'], cryptic:['today','archive','learn'], shout:['roster','plans'], ledger:['plan','bills','fixed','goals','house'], vale:['learn','drill','talk'] };
 for (const [app, tabs] of Object.entries(apps)){
   await p.evaluate(a=>window.navigate(a), app); await p.waitForTimeout(420);
   ok(!!(await p.$eval('#view', e=>e.innerText.trim())), app+' renders');
