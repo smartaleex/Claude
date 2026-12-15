@@ -54,4 +54,20 @@ await p.fill('#f-amt', '260'); await p.click('.sheet.on [data-act="save"]'); awa
 ok(/Roadside assistance\s*\$260\s*Paid/.test(await p.textContent('#view')), 'editing the amount keeps it ticked');
 ok(errs.length === 0, 'no js errors ' + (errs[0] || ''));
 await b.close();
+
+// yearly and quarterly bills with no date used to crash the Bills tab
+{
+  const { b, p, errs, url } = await launch();
+  await open(p, url, { 'alexhq:ledger': { incomes: [{ id: 's', name: 'Salary', amount: 8689, freq: 'month', bank: 'CommBank' }],
+    recurring: [{ id: 'c', name: 'Council rates', amount: 1900, freq: 'year', category: 'Housing', kind: 'need' },
+      { id: 'e', name: 'Electricity', amount: 450, freq: 'quarter', next: '', category: 'Utilities', kind: 'need' }],
+    goals: [], seeded: { car2026: true } } });
+  await go(p, 'ledger');
+  await p.click('[data-act="tab"][data-v="fixed"]'); await p.waitForTimeout(400);
+  const t = await p.textContent('#view');
+  ok(/Council rates[\s\S]*Add a due date to tick it off/.test(t), 'a yearly bill without a date opens fine and asks for one');
+  ok(!/did not go through/.test(await p.evaluate(() => document.querySelector('.toast')?.textContent || '')), 'no error toast');
+  ok(errs.length === 0, 'no js errors ' + (errs[0] || ''));
+  await b.close();
+}
 done('ledger-balance');

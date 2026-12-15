@@ -333,7 +333,8 @@ const rowLine = (l, v) => `<div class="spread" style="padding:8px 0;border-botto
    then everything else by category. */
 function fixedHTML(){
   const rs = store.get().recurring, t = today();
-  const big = rs.filter(r => TICK_FREQ.has(r.freq)).sort((a, b) => (dueFor(a) || '9') < (dueFor(b) || '9') ? -1 : 1);
+  // Soonest first; ones without a date at the end.
+  const big = rs.filter(r => TICK_FREQ.has(r.freq)).sort((a, b) => (dueFor(a) || '9999').localeCompare(dueFor(b) || '9999'));
   const rest = rs.filter(r => !TICK_FREQ.has(r.freq));
   const bigM = big.reduce((n, r) => n + monthlyFor(r, t), 0);
   const byCat = {};

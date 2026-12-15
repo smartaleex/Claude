@@ -82,4 +82,10 @@ ok(!isPaid(paid, '2027-06-15'), 'two months on, the tick clears and it just show
 const one = { id: 'o', name: 'Dentist', amount: 320, freq: 'once', next: '2027-01-10', paidLog: [{ due: '2027-01-10', on: '2027-01-10' }] };
 ok(dueFor(one) === null && monthlyFor(one, '2027-02-01') === 0 && isPaid(one, '2027-06-01'), 'a paid one-off is done');
 ok(Math.round(monthlyFor({ name: 'Rent', amount: 400, freq: 'week' }, '2026-12-15')) === Math.round(400 * 52 / 12), 'everything else is its plain monthly cost');
+// a yearly or quarterly bill with no date (the Bills tab crashed on these)
+for (const it of [{ name: 'Rates', amount: 1900, freq: 'year' }, { name: 'Power', amount: 450, freq: 'quarter', next: '' }, { name: 'X', amount: 9, freq: 'year', next: 'soon' }]){
+  ok(dueFor(it) === null && !isPaid(it, '2026-12-15'), `no date, no due date: ${it.name}`);
+  ok(Math.abs(monthlyFor(it, '2026-12-15') - it.amount * (it.freq === 'year' ? 1 / 12 : 1 / 3)) < 1e-9, `and it counts its plain monthly share: ${it.name}`);
+}
+ok(nthDue(undefined, 'year', 1) === null && dueDates({ freq: 'year' }, '2026-01-01', '2027-01-01').length === 0, 'no anchor date never throws');
 done('bills');

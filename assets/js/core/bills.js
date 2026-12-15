@@ -23,6 +23,7 @@ const DAYS = { week: 7, fortnight: 14 };
 
 /** The nth repeat of a due date. Months keep the anchor's day, clamped (31 Jan, 28 Feb, 31 Mar). */
 export function nthDue(anchor, freq, n){
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(anchor || '')) return null;   // no date, no due dates
   const [y, m, d] = parts(anchor);
   if (DAYS[freq]){ const t = new Date(y, m, d + DAYS[freq] * n); return key(t.getFullYear(), t.getMonth(), t.getDate()); }
   if (MONTHS[freq]){
@@ -64,6 +65,7 @@ const paidUntil = it => (it.paidLog || []).reduce((m, p) => (p.due > m ? p.due :
 
 /** The date the next payment is for: the first one not yet ticked off (may be in the past). */
 export function dueFor(it){
+  if (!tickable(it)) return null;          // no date set: nothing to work out
   const done = paidUntil(it);
   for (let n = 0; n < 500; n++){
     const d = nthDue(it.next, it.freq, n);
