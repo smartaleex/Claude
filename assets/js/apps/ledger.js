@@ -42,8 +42,11 @@ const store = new Slice('ledger', {
   balance: null,     // { amount, at (day key) }: what was in Up that day
   balanceLog: [],    // { at, amount, expected }: each time it was checked
   seeded: {},        // one-off loads already done, so a deleted item stays deleted
-  catchMode: 'now',  // catch-up shown as a top-up now, or spread
-  spreadOver: 3,     // months to spread a catch-up over
+  spreadOver: 0,     // catch-up: 0 = top up now, n = spread over the first n transfers
+  catchBank: 'Up',   // the account the catch-up is for (bills from it, or with no bank)
+  catchDay: 1,       // day of the month the transfer into it lands
+  catchStart: '',    // YYYY-MM the steady transfers start; '' = next month
+  hidden: {},        // tabs switched off in settings: { goals: true }
 });
 
 /* The car bills from Alex's notes (15 Dec 2026), loaded once. */
@@ -96,6 +99,14 @@ function migrate(){
       st.recurring.push({ id:uid(), ...b, freq:'year', kind:'need', category:'Transport', bank:'' });
     }
   });
+  // 15 Dec, later: the mortgage comes out of NAB; no savings goals yet, so Goals is hidden.
+  if (!store.get().seeded?.dec15b) store.update(st => {
+    st.seeded = { ...(st.seeded || {}), dec15b: true };
+    if (!st.banks.includes('NAB')) st.banks.push('NAB');
+    for (const r of st.recurring) if (/mortgage/i.test(r.name) && (!r.bank || r.bank === 'Up')) r.bank = 'NAB';
+    if (!st.goals.length) st.hidden = { ...(st.hidden || {}), goals: true };
+    if (typeof st.spreadOver !== 'number' || st.catchMode === 'now') st.spreadOver = 0;
+  });
   // What Alex said on 15 Dec: roadside is paid; the mortgage and home insurance start next month.
   if (!store.get().seeded?.dec15) store.update(st => {
     st.seeded = { ...(st.seeded || {}), dec15: true };
@@ -115,66 +126,82 @@ const monthlyGoals  = () => store.get().goals.reduce((n,g) => n + (g.monthly || 
 const leftover      = () => monthlyIncome() - monthlyFixed() - monthlyGoals();
 
 /* ---------------- catch-up ---------------- */
-const ACCOUNT = 'Up';
-const inUp = x => !x.bank || x.bank === ACCOUNT;
+const acct = () => store.get().catchBank || 'Up';
+const inUp = x => !x.bank || x.bank === acct();
 const fmtDay = k => {
   const [y, m, d] = k.split('-').map(Number);
   return new Date(y, m - 1, d).toLocaleDateString('en-AU', { day:'numeric', month:'short', ...(y !== new Date().getFullYear() ? { year:'numeric' } : {}) });
 };
 const monthName = k => { const [y, m] = k.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString('en-AU', { month:'short' }); };
-const calc = () => {
+const MAX_SPREAD = 6;
+const calc = (over) => {
   const s = store.get();
   if (!s.balance) return null;
-  return catchUp({ balance: s.balance.amount, bills: s.recurring.filter(inUp), today: today(), spreadOver: s.spreadOver || 3 });
+  return catchUp({ balance: s.balance.amount, bills: s.recurring.filter(inUp), today: today(),
+    day: s.catchDay || 1, startMonth: s.catchStart || '', spreadOver: over ?? (s.spreadOver || 0) });
 };
+const up = n => money(Math.ceil(n - 0.004));
+
+/* The plan to get there, as a short schedule: today, the catch-up months, then steady. */
+function scheduleHTML(c){
+  const p = c.plan, A = esc(acct());
+  const rows = [];
+  if (p.now > 0.5 || !p.over) rows.push(['Today', p.now > 0.5 ? up(p.now) : '$0', p.now > 0.5 ? `into ${A}` : 'nothing to add']);
+  if (p.over) rows.push([p.over === 1 ? monthName(c.start) : `${monthName(c.start)} to ${monthName(nthMonth(c.start, p.over - 1))}`, up(p.first), 'a month']);
+  rows.push([`From ${p.over ? monthName(p.then) : monthName(c.start)}`, up(c.monthly), 'a month, for good']);
+  return rows.map(([l, v, sub]) => `<div class="sched-row"><span>${l}</span><span><b class="mono">${v}</b> <small>${sub}</small></span></div>`).join('');
+}
+const nthMonth = (k, n) => { const [y, m] = k.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; };
 
 function catchHTML(){
-  const s = store.get(), c = calc();
+  const s = store.get(), A = esc(acct());
   const balCard = `
   <div class="card in">
-    <label class="label" style="margin:0" for="up-bal">In ${ACCOUNT} right now</label>
+    <label class="label" style="margin:0" for="up-bal">In ${A} right now</label>
     <div class="row" style="gap:8px;margin-top:8px">
       <input class="input grow" id="up-bal" type="number" inputmode="decimal" step="0.01" style="min-width:0"
-        value="${s.balance ? s.balance.amount : ''}" placeholder="Balance from the ${ACCOUNT} app">
+        value="${s.balance ? s.balance.amount : ''}" placeholder="Balance from your banking app">
       <button class="btn btn-primary" data-act="upsave">Save</button>
     </div>
     ${s.balance && s.balance.at !== today() ? `<div class="tiny muted" style="margin-top:6px">Entered ${fmtDay(s.balance.at)}. Update it before you move money.</div>` : ''}
   </div>`;
+  const c = calc();
   if (!c) return balCard;
-  const mode = s.catchMode === 'spread' ? 'spread' : 'now';
-  const sp = c.spread, until = nthMonthLabel(c.start, sp.over);
-  const result = mode === 'now'
-    ? (c.topUp > 0.5
-        ? `<div class="disp" style="font-size:30px">${money(Math.ceil(c.topUp))}</div>
-           <div class="card-note" style="margin-top:2px">to put into ${ACCOUNT} now</div>
-           <div class="tiny muted" style="margin-top:8px">${ACCOUNT} needs ${money(Math.ceil(c.need))}. You have ${money(c.have)}.</div>`
-        : `<div class="disp" style="font-size:30px">Nothing to top up</div>
-           <div class="card-note" style="margin-top:2px">${money(Math.floor(c.spare))} more than it needs</div>`)
-    : (c.topUp > 0.5
-        ? `<div class="disp" style="font-size:30px">${money(Math.ceil(sp.first))}<span style="font-size:16px"> a month</span></div>
-           <div class="card-note" style="margin-top:2px">${monthName(c.start)} ${sp.over === 2 ? 'and' : 'to'} ${until}, then ${money(Math.ceil(c.monthly))}</div>
-           ${sp.now > 0.5 ? `<div class="tiny" style="margin-top:8px;color:var(--bad);font-weight:600">Plus ${money(Math.ceil(sp.now))} now, for what is due before ${fmtDay(c.start)}.</div>` : ''}
-           <div class="chips" style="margin-top:12px">${[2, 3, 4].map(n =>
-             `<button class="chip ${sp.over === n ? 'on' : ''}" data-act="spreadover" data-v="${n}">${n} months</button>`).join('')}</div>`
-        : `<div class="disp" style="font-size:30px">Nothing to catch up</div>
-           <div class="card-note" style="margin-top:2px">${money(Math.ceil(c.monthly))} a month from ${fmtDay(c.start)} covers it</div>`);
+  const short = c.gap > 0.5;
+  const max = Math.min(MAX_SPREAD, c.maxSpread), val = Math.min(max, s.spreadOver || 0);
   return `
   ${balCard}
   <div class="card in" style="margin-top:12px">
-    <div class="card-note">From ${fmtDay(c.start)}, every month</div>
-    <div class="disp" style="font-size:34px;margin-top:2px">${money(Math.ceil(c.monthly))}</div>
-    <div class="tiny muted" style="margin-top:4px">into ${ACCOUNT} covers every ${ACCOUNT} bill, for good</div>
-  </div>
-  <div class="card in" style="margin-top:12px">
-    <div class="seg" style="margin-bottom:14px">
-      <button class="${mode === 'now' ? 'on' : ''}" data-act="catchmode" data-v="now">Top up now</button>
-      <button class="${mode === 'spread' ? 'on' : ''}" data-act="catchmode" data-v="spread">Spread it</button>
+    ${rowLine(`${A} should have now`, `<b>${up(c.should)}</b>`)}
+    ${rowLine('It has', money(c.have, 2))}
+    <div class="spread" style="padding-top:10px">
+      <b style="color:${short ? 'var(--bad)' : 'var(--good)'}">${short ? 'Short by' : 'Ahead by'}</b>
+      <b class="mono" style="font-size:18px;color:${short ? 'var(--bad)' : 'var(--good)'}">${short ? up(c.gap) : money(Math.floor(c.ahead))}</b>
     </div>
-    ${result}
   </div>
-  <div class="tiny muted" style="margin:12px 2px 0;line-height:1.5">Bills paid from ${ACCOUNT} or with no bank. Transfers on the 1st.</div>`;
+  ${short && max > 0 ? `<div class="card in" style="margin-top:12px">
+    <div class="spread"><b>Catch up over</b><b id="sp-label">${spreadLabel(val)}</b></div>
+    <input type="range" class="range" id="sp-range" min="0" max="${max}" step="1" value="${val}" aria-label="Months to catch up over">
+    <div class="spread tiny muted" style="margin-top:-2px"><span>Today</span><span>${max} month${max > 1 ? 's' : ''}, the most before it is needed</span></div>
+    <div id="sp-out" style="margin-top:12px">${scheduleHTML(c)}</div>
+  </div>` : `<div class="card in" style="margin-top:12px">${scheduleHTML(c)}</div>`}
+  <div class="tiny muted" style="margin:12px 2px 0;line-height:1.5">Bills from ${A} or with no bank. Transfers on the ${ordinal(s.catchDay || 1)}. Change these in settings.</div>`;
 }
-const nthMonthLabel = (start, n) => { const [y, m] = start.split('-').map(Number); return new Date(y, m - 1 + n - 1, 1).toLocaleDateString('en-AU', { month:'short' }); };
+const spreadLabel = n => n ? `${n} month${n > 1 ? 's' : ''}` : 'Today, in one go';
+const ordinal = n => n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th');
+
+/* The slider redraws only the schedule while it moves; it saves when let go. */
+function bindSlider(){
+  const r = root.querySelector('#sp-range');
+  if (!r) return;
+  const show = () => {
+    const n = +r.value, c = calc(n);
+    root.querySelector('#sp-label').textContent = spreadLabel(n);
+    if (c) root.querySelector('#sp-out').innerHTML = scheduleHTML(c);
+  };
+  r.addEventListener('input', show);
+  r.addEventListener('change', () => { store.update(s => { s.spreadOver = +r.value; }); show(); });
+}
 
 function saveBalance(){
   const raw = (document.getElementById('up-bal')?.value || '').replace(/[$,\s]/g, '');
@@ -191,11 +218,11 @@ function saveBalance(){
 export async function summary(){
   await store.load();
   migrate();
-  const c = calc();
+  const c = !store.get().hidden?.catch && calc();
   if (c) return {
-    headline: c.topUp > 0.5 ? `Top up ${money(Math.ceil(c.topUp))}` : 'Up is on track',
-    detail: `${money(Math.ceil(c.monthly))} a month into Up from ${fmtDay(c.start)}`,
-    badge: c.topUp > 0.5 ? 'Catch up' : null,
+    headline: c.gap > 0.5 ? `${acct()} short ${up(c.gap)}` : `${acct()} on track`,
+    detail: `${up(c.monthly)} a month into ${acct()}`,
+    badge: c.gap > 0.5 ? 'Catch up' : null,
   };
   if (!store.get().incomes.length) return { headline:'Not set up', detail:'Add your income to get started' };
   const left = leftover();
@@ -214,7 +241,11 @@ export async function mount(el){
   render();
 }
 
+const TABS = [['plan','Plan'],['fixed','Bills'],['goals','Goals'],['catch','Catch-up']];
+const shownTabs = () => TABS.filter(([v]) => v === 'plan' || v === 'fixed' || !store.get().hidden?.[v]);
+
 function paintView(){
+  if (!shownTabs().some(([v]) => v === tab)) tab = 'plan';
   root.innerHTML = `
   <header class="in">
     <div class="spread">
@@ -228,13 +259,14 @@ function paintView(){
   </header>
 
   <div class="seg sticky" style="margin:16px 0">
-    ${[['plan','Plan'],['fixed','Bills'],['goals','Goals'],['catch','Catch-up']].map(([v,l]) =>
+    ${shownTabs().map(([v,l]) =>
       `<button class="${tab===v?'on':''}" data-act="tab" data-v="${v}">${l}</button>`).join('')}
   </div>
 
   ${tab==='plan' ? planHTML() : tab==='fixed' ? fixedHTML() : tab==='catch' ? catchHTML() : goalsHTML()}`;
 
   bind();
+  bindSlider();
 }
 
 /* Re-rendering swaps the whole view via innerHTML. For a moment the page
@@ -260,6 +292,7 @@ function planHTML(){
   }
 
   const inc = monthlyIncome(), fixed = monthlyFixed(), goalsM = monthlyGoals();
+  const goalsOn = !s.hidden?.goals || goalsM > 0;
   const left = leftover();
   const pct = x => inc > 0 ? Math.max(0, Math.min(100, x / inc * 100)) : 0;
 
@@ -275,7 +308,7 @@ function planHTML(){
       <i style="width:${pct(Math.max(0,left))}%;background:color-mix(in srgb, currentColor 34%, transparent);border-radius:0 var(--r-bar) var(--r-bar) 0"></i>
     </div>
     <div class="hero-cap" style="margin-top:9px;font-size:12.5px">
-      ${money(fixed)} bills · ${money(goalsM)} to goals · ${money(Math.max(0,left))} spare
+      ${money(fixed)} bills${goalsOn ? ` · ${money(goalsM)} to goals` : ''} · ${money(Math.max(0,left))} spare
     </div>
   </div>
 
@@ -283,7 +316,7 @@ function planHTML(){
   <div class="card in in-2" style="margin-top:14px;background:var(--bad-tint);border-color:transparent">
     <div class="card-title" style="color:var(--bad)">You're over by ${money(-left)}</div>
     <div class="card-note" style="margin-top:4px">
-      Fixed costs plus goal contributions exceed what comes in. Ease off a goal or trim a fixed cost.
+      Bills${goalsOn ? ' and goals' : ''} add up to more than comes in.
     </div>
   </div>` : ''}
 
@@ -307,42 +340,52 @@ function planHTML(){
   <div class="card in">
     ${rowLine('Income', money(inc))}
     ${rowLine('Bills', '−' + money(fixed))}
-    ${rowLine('Savings goals', '−' + money(goalsM))}
+    ${byAccount().map(([bank, amt]) => `<div class="spread" style="padding:5px 0 5px 14px;border-bottom:1px solid var(--line-soft)">
+      <span class="tiny muted">from ${esc(bank)}</span><span class="mono tiny">${money(amt)}</span></div>`).join('')}
+    ${goalsOn ? rowLine('Savings goals', '−' + money(goalsM)) : ''}
     ${rowLine('<b>Spare to spend</b>',
       `<b style="color:${left<0?'var(--bad)':'var(--good)'}">${money(left)}</b>`)}
     <div class="tiny muted" style="margin-top:12px;line-height:1.55">
-      That spare figure is your actual weekly spending money — about
-      <b>${money(Math.max(0,left) / 4.333)}</b> a week — without touching goals.
+      About <b>${money(Math.max(0,left) / 4.333)}</b> a week to spend.
     </div>
   </div>`;
 }
+
+/** Monthly bills per account, biggest first. Bills with no bank set count toward the catch-up account. */
+const byAccount = () => {
+  const acc = {};
+  for (const r of store.get().recurring) acc[r.bank || acct()] = (acc[r.bank || acct()] || 0) + monthlyOf(r);
+  return Object.entries(acc).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+};
+const monthlyOf = r => r.freq === 'once' ? 0 : toMonthly(r.amount, r.freq);
 
 const rowLine = (l, v) => `<div class="spread" style="padding:8px 0;border-bottom:1px solid var(--line-soft)">
   <span class="card-note">${l}</span><span class="mono" style="font-size:14.5px">${v}</span></div>`;
 
 /* ---------------- bills ----------------
-   Two compact lists: regular ones, then the yearly ones you tick off. */
+   By category, biggest first. Each bill says how often and when; yearly,
+   quarterly and one-off bills with a date have a tick for when they are paid. */
+const FREQ_WORD = { week:'weekly', fortnight:'fortnightly', month:'monthly', quarter:'quarterly', year:'yearly', once:'one-off' };
 function fixedHTML(){
   const rs = store.get().recurring, t = today();
-  const big = rs.filter(r => TICK_FREQ.has(r.freq)).sort((a, b) => (dueFor(a) || '9999').localeCompare(dueFor(b) || '9999'));
-  const reg = rs.filter(r => !TICK_FREQ.has(r.freq)).sort((a, b) => toMonthly(b.amount, b.freq) - toMonthly(a.amount, a.freq));
-  const line = (r, left, sub, right) => `<div class="bill-row">
-      ${left}
+  const byCat = {};
+  rs.forEach(r => { (byCat[r.category || 'Other'] ||= []).push(r); });
+  const sum = list => list.reduce((n, r) => n + monthlyOf(r), 0);
+  const cats = Object.entries(byCat).sort((a, b) => sum(b[1]) - sum(a[1]));
+  const row = r => {
+    const tick = tickable(r), due = tick ? dueFor(r) : null, paid = tick && isPaid(r, t), late = due && due < t && !paid;
+    const bits = [`${money(r.amount)} ${FREQ_WORD[r.freq] || r.freq}`];
+    if (r.start && r.start > t) bits.push(`starts ${fmtDay(r.start)}`);
+    if (tick) bits.push(paid ? (due ? `paid, next ${fmtDay(due)}` : 'paid') : late ? `<span style="color:var(--bad);font-weight:700">due ${fmtDay(due)}</span>` : `due ${fmtDay(due)}`);
+    else if (TICK_FREQ.has(r.freq)) bits.push('no due date');
+    if (r.bank) bits.push(esc(r.bank));
+    return `<div class="bill-row" style="${paid ? 'opacity:.6' : ''}">
+      ${tick ? `<button class="tick ${paid ? 'on' : ''}" data-act="paid" data-id="${r.id}" aria-label="${paid ? 'Mark not paid' : 'Mark paid'}: ${esc(r.name)}">${paid ? '✓' : ''}</button>` : ''}
       <button class="grow" data-act="editfixed" data-id="${r.id}">
-        <span class="bill-name">${esc(r.name)}</span>${sub ? `<span class="bill-sub">${sub}</span>` : ''}
+        <span class="bill-name">${esc(r.name)}</span><span class="bill-sub">${bits.join(' · ')}</span>
       </button>
-      <span class="mono">${right}</span>
+      <span class="mono">${r.freq === 'once' ? '' : money(monthlyOf(r)) + '<small class="muted">/mo</small>'}</span>
     </div>`;
-  const notYet = r => r.start && r.start > t ? `starts ${fmtDay(r.start)}` : '';
-  const regRow = r => line(r, '', [r.freq !== 'month' ? `${money(r.amount)} a ${esc(FREQ_LABEL[r.freq] || r.freq)}` : '', notYet(r)].filter(Boolean).join(' · '),
-    money(toMonthly(r.amount, r.freq)));
-  const bigRow = r => {
-    const due = dueFor(r), paid = tickable(r) && isPaid(r, t), late = due && due < t && !paid;
-    const sub = !tickable(r) ? 'add a due date'
-      : paid ? (due ? `paid · next ${fmtDay(due)}` : 'paid')
-      : late ? `<span style="color:var(--bad);font-weight:700">due ${fmtDay(due)}</span>` : `due ${fmtDay(due)}`;
-    const tick = tickable(r) ? `<button class="tick ${paid ? 'on' : ''}" data-act="paid" data-id="${r.id}" aria-label="${paid ? 'Mark not paid' : 'Mark paid'}: ${esc(r.name)}">${paid ? '✓' : ''}</button>` : '<span class="tick-gap"></span>';
-    return line(r, tick, [sub, notYet(r)].filter(Boolean).join(' · '), money(r.amount));
   };
   return `
   <div class="card in">
@@ -353,8 +396,8 @@ function fixedHTML(){
     </div>
   </div>
   ${!rs.length ? empty(icon('note',34),'No bills yet.') : ''}
-  ${reg.length ? `<div class="sec">Regular</div><div class="card in bill-list">${reg.map(regRow).join('')}</div>` : ''}
-  ${big.length ? `<div class="sec">Yearly</div><div class="card in bill-list">${big.map(bigRow).join('')}</div>` : ''}`;
+  ${cats.map(([cat, items]) => `<div class="sec">${esc(cat)} · ${money(sum(items))}/mo</div>
+    <div class="card in bill-list">${items.sort((a, b) => monthlyOf(b) - monthlyOf(a)).map(row).join('')}</div>`).join('')}`;
 }
 const TICK_FREQ = new Set(['year', 'quarter', 'once']);
 
@@ -586,12 +629,25 @@ function editGoal(g){
 
 /* ---------------- settings: banks & categories ---------------- */
 function openSettings(){
-  const s = store.get();
+  const s = store.get(), hid = s.hidden || {};
+  const toggle = (k, label) => `<button class="chip ${hid[k] ? '' : 'on'}" data-act="tabtoggle" data-v="${k}">${hid[k] ? '' : '✓ '}${label}</button>`;
   openSheet(`
     <h2>Ledger settings</h2>
-    <p class="sub">Your accounts and categories. Removing one leaves existing items untouched.</p>
 
-    <label class="label">Bank accounts</label>
+    <label class="label">Tabs</label>
+    <div class="chips"><span class="chip on" aria-disabled="true">✓ Plan</span><span class="chip on" aria-disabled="true">✓ Bills</span>${toggle('goals', 'Goals')}${toggle('catch', 'Catch-up')}</div>
+
+    ${hid.catch ? '' : `<label class="label" style="margin-top:20px">Catch-up account</label>
+    <div class="chips">${s.banks.map(b => `<button class="chip ${acct() === b ? 'on' : ''}" data-act="cbank" data-v="${esc(b)}">${esc(b)}</button>`).join('')}</div>
+    <div class="grid2" style="margin-top:12px">
+      <div><label class="label">Transfer lands on the</label>
+        <select class="select" id="c-day">${Array.from({ length: 28 }, (_, i) => i + 1).map(n => `<option value="${n}" ${(s.catchDay || 1) === n ? 'selected' : ''}>${ordinal(n)}</option>`).join('')}</select></div>
+      <div><label class="label">Starting</label>
+        <input class="input" type="month" id="c-start" value="${esc(s.catchStart || '')}" placeholder="Next month"></div>
+    </div>
+    <div class="tiny muted" style="margin-top:6px">Leave Starting empty for next month. Bills with no bank count toward this account.</div>`}
+
+    <label class="label" style="margin-top:20px">Bank accounts</label>
     <div class="chips">
       ${s.banks.map(b => `<button class="chip" data-act="rmbank" data-v="${esc(b)}">${esc(b)} ✕</button>`).join('')}
     </div>
@@ -608,18 +664,31 @@ function openSettings(){
       <input class="input grow" id="new-cat" placeholder="Add a category">
       <button class="btn btn-soft btn-sm" data-act="addcat">Add</button>
     </div>
+    <div class="tiny muted" style="margin-top:8px">Removing an account or category leaves existing bills as they are.</div>
 
-    <button class="btn btn-ghost block" style="margin-top:20px" data-act="close">Done</button>
+    <button class="btn btn-primary block" style="margin-top:20px" data-act="close">Done</button>
   `);
-  const reopen = () => { closeSheet(); setTimeout(openSettings, 160); };
+  const reopen = () => { saveCatch(); closeSheet(); setTimeout(openSettings, 160); render(); };
+  const saveCatch = () => {
+    const day = +(document.getElementById('c-day')?.value || 0), start = document.getElementById('c-start')?.value;
+    store.update(st => {
+      if (day) st.catchDay = day;
+      if (start !== undefined) st.catchStart = /^\d{4}-\d{2}$/.test(start || '') ? start : '';
+    });
+  };
   bindActions(document.querySelector('.sheet'), {
+    tabtoggle: d => { store.update(st => { st.hidden = { ...(st.hidden || {}), [d.v]: !st.hidden?.[d.v] }; }); reopen(); },
+    cbank: d => { store.update(st => { st.catchBank = d.v; }); reopen(); },
     addbank: () => {
       const v = sheetVal('new-bank').trim();
       if (!v) return;
       store.update(st => { if (!st.banks.includes(v)) st.banks.push(v); });
       reopen();
     },
-    rmbank: d => { store.update(st => { st.banks = st.banks.filter(b => b !== d.v); }); reopen(); },
+    rmbank: d => {
+      if (d.v === acct()){ toast(`${d.v} is the catch-up account. Pick another first.`); return; }
+      store.update(st => { st.banks = st.banks.filter(b => b !== d.v); }); reopen();
+    },
     addcat: () => {
       const v = sheetVal('new-cat').trim();
       if (!v) return;
@@ -627,7 +696,7 @@ function openSettings(){
       reopen();
     },
     rmcat: d => { store.update(st => { st.categories = st.categories.filter(c => c !== d.v); }); reopen(); },
-    close: () => { closeSheet(); render(); },
+    close: () => { saveCatch(); closeSheet(); render(); },
   });
 }
 
@@ -640,8 +709,6 @@ function bind(){
     editincome: d => editIncome(store.get().incomes.find(x => x.id === d.id)),
     addfixed: () => editFixed(null),
     upsave: saveBalance,
-    catchmode: d => { store.update(s => { s.catchMode = d.v; }); render(); },
-    spreadover: d => { store.update(s => { s.spreadOver = +d.v; }); render(); },
     paid: d => togglePaid(d.id),
     editfixed: d => editFixed(store.get().recurring.find(x => x.id === d.id)),
     addgoal: () => editGoal(null),

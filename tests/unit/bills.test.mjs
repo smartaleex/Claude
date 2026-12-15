@@ -1,6 +1,6 @@
 /* Bills against a bank balance: due dates, repeats, and the balance played forward. */
 import { ok, done } from '../lib.mjs';
-import { nthDue, dueDates, nextDue, forecast, byDay, nextBig, weeklyReserve, daysFrom, benchmark, dueFor, isPaid, monthlyFor, tickable, catchUp, steadyMonthly, firstOfNextMonth } from '../../assets/js/core/bills.js';
+import { nthDue, dueDates, nextDue, forecast, byDay, nextBig, weeklyReserve, daysFrom, benchmark, dueFor, isPaid, monthlyFor, tickable, catchUp, steadyMonthly, firstOfNextMonth, firstTransfer } from '../../assets/js/core/bills.js';
 
 ok(nthDue('2027-01-31', 'month', 1) === '2027-02-28' && nthDue('2027-01-31', 'month', 2) === '2027-03-31', 'monthly keeps the 31st, clamped in February');
 ok(nthDue('2028-02-29', 'year', 1) === '2029-02-28', 'a leap-day yearly bill lands on 28 Feb');
@@ -118,5 +118,21 @@ ok(nthDue(undefined, 'year', 1) === null && dueDates({ freq: 'year' }, '2026-01-
   ok(Math.abs(c.spread.now - (rest - 300)) < 0.01, 'what cannot wait for January has to go in now even when spreading');
   ok(catchUp({ balance: 0, bills: [], today: '2026-12-15' }).topUp === 0, 'no bills, nothing to do');
   ok(steadyMonthly([{ amount: 320, freq: 'once' }]) === 0, 'a one-off is not part of the steady amount');
+  // what the account should hold, and the slider
+  c = catchUp({ balance: 1000, bills: carPaid, today: '2026-12-15', spreadOver: 0 });
+  ok(Math.abs(c.should - (2920 - 4 * 3170 / 12)) < 0.01 && Math.abs(c.gap - (c.should - 1000)) < 1e-9, 'should have 1,863.33 now; short by the difference');
+  ok(c.plan.over === 0 && Math.abs(c.plan.now - c.gap) < 1e-9, 'slider at 0: it all goes in today');
+  for (const k of [1, 2, 3, 4]){
+    c = catchUp({ balance: 1000, bills: carPaid, today: '2026-12-15', spreadOver: k });
+    ok(c.plan.over === k && Math.abs(c.plan.extra * k - c.gap) < 0.05 && c.plan.now === 0, `slider at ${k}: ${Math.round(c.plan.extra)} extra a month for ${k}`);
+  }
+  c = catchUp({ balance: 1000, bills: carPaid, today: '2026-12-15', spreadOver: 6 });
+  ok(c.maxSpread === 4 && c.plan.over === 4 && Math.abs(c.plan.extra * 4 - c.gap) < 0.05, 'it can only be spread up to the 1 April deadline: 4 transfers at most');
+  c = catchUp({ balance: 3000, bills: carPaid, today: '2026-12-15' });
+  ok(c.gap === 0 && Math.abs(c.ahead - (3000 - c.should)) < 0.01, 'ahead: by how much');
+  ok(firstTransfer('2026-12-15', 15) === '2027-01-15' && firstTransfer('2026-12-15', 1, '2027-03') === '2027-03-01', 'transfer day and start month');
+  ok(firstTransfer('2026-12-15', 20, '2026-12') === '2026-12-20' && firstTransfer('2026-12-25', 20, '2026-12') === '2027-01-20', 'a start already past rolls on');
+  c = catchUp({ balance: 1000, bills: carPaid, today: '2026-12-15', day: 15 });
+  ok(c.start === '2027-01-15' && Math.abs(c.should - (2920 - 3 * 3170 / 12)) < 0.01, 'transfers on the 15th: only three land before 1 April');
 }
 done('bills');

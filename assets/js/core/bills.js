@@ -245,61 +245,79 @@ function outgoings(bills, today, end){
   return { byDay, spread };
 }
 
+/** The first transfer: day `day` of the month after today, or of `startMonth` (YYYY-MM) if given. */
+export function firstTransfer(today, day = 1, startMonth = ''){
+  const d = Math.min(28, Math.max(1, Math.round(day) || 1));
+  let [y, m] = /^\d{4}-\d{2}$/.test(startMonth || '') ? startMonth.split('-').map(Number) : (() => { const [ty, tm] = parts(today); return tm === 11 ? [ty + 1, 1] : [ty, tm + 2]; })();
+  let k = key(y, m - 1, d);
+  while (k <= today){ m++; if (m > 12){ m = 1; y++; } k = key(y, m - 1, d); }   // never in the past
+  return k;
+}
+
 /**
- *   balance   what is in the account today
- *   bills     the bills paid from it
- *   start     first transfer day (default: the 1st of next month)
- *   spreadOver  how many transfers a catch-up may be spread across
+ *   balance     what is in the account today
+ *   bills       the bills paid from it
+ *   day         the day of the month the transfer lands (1 to 28)
+ *   startMonth  the month transfers start (YYYY-MM); default next month
+ *   spreadOver  0 = put the gap in now; n = spread it over the first n transfers
+ * Returns the steady monthly amount, what the account should hold today,
+ * and the plan to get there.
  */
-export function catchUp({ balance, bills = [], today, start, spreadOver = 3, months = 24 }){
-  const S = isDay(start) ? start : firstOfNextMonth(today);
+export function catchUp({ balance, bills = [], today, day = 1, startMonth = '', spreadOver = 3, months = 24 }){
+  const S = firstTransfer(today, day, startMonth);
+  const tday = +S.slice(8);
+  const isTransfer = d => +d.slice(8) === tday;
   const M = steadyMonthly(bills);
   const end = nthDue(S, 'month', months);
   const { byDay, spread } = outgoings(bills, today, end);
   const days = [];
   for (let d = today; d <= end; d = addDays(d, 1)) days.push(d);
 
-  // Lowest point of the account for a lump now and extra on the first k transfers.
-  // Undated bills: what is left of this month comes out today, then a month's share on
-  // each 1st (or a part month from a start date that is not a 1st).
-  const monthLen = d => { const [y, m] = parts(d); return daysIn(y, m); };
+  // Undated bills take a month's share on each transfer day, so they never drive the
+  // catch-up; whatever is left until the first transfer comes out today.
   const regular = new Map();
   const charge = (d, amt) => regular.set(d, (regular.get(d) || 0) + amt);
-  for (const s of spread){
-    const f = s.from > today ? s.from : today, firstFull = f.endsWith('-01') ? f : firstOfNextMonth(f);
-    if (f < firstFull) charge(f, s.monthly * daysFrom(f, firstFull) / monthLen(f));
-    for (let d = firstFull; d <= end; d = firstOfNextMonth(d)) charge(d, s.monthly);
+  for (const sp of spread){
+    const f = sp.from > today ? sp.from : today;
+    let next = f >= S ? f : S;
+    while (!isTransfer(next)) next = addDays(next, 1);
+    if (f < next) charge(f, sp.monthly * Math.min(1, daysFrom(f, next) / daysIn(...parts(f).slice(0, 2))));
+    for (let d = next, n = 0; d <= end; n++, d = nthDue(next, 'month', n)) charge(d, sp.monthly);
   }
   const run = (lump, extra = 0, k = 0) => {
-    let bal = balance + lump, low = Infinity, lowPre = Infinity, i = 0;
+    let bal = balance + lump, low = Infinity, lowPre = Infinity, i = 0, lowAt = 0;
     for (const d of days){
-      if (d >= S && d.endsWith('-01')){ bal += M + (i < k ? extra : 0); i++; }
+      if (d >= S && isTransfer(d)){ bal += M + (i < k ? extra : 0); i++; }
       const x = byDay.get(d); if (x) bal -= x.amt;
       bal -= regular.get(d) || 0;
-      if (bal < low) low = bal;
+      if (bal < low - 1e-9){ low = bal; lowAt = i; }          // lowAt: transfers in by the lowest point
       if (d < S && bal < lowPre) lowPre = bal;
     }
-    return { low, lowPre };
+    return { low, lowPre, lowAt };
   };
   const base = run(0);
-  const topUp = Math.max(0, -base.low);
-  const beforeStart = Math.max(0, -base.lowPre);          // has to go in before the first transfer whatever
-  // Bills before the first transfer, to name them.
+  const gap = Math.max(0, -base.low);                       // short by this much today
+  const mustNow = Math.max(0, -base.lowPre);                // due before the first transfer, whatever
+  // Spreading past the tightest day does not help: the money has to be there by then.
+  const maxSpread = gap > mustNow + 0.005 ? base.lowAt : 0;
+  const k = Math.min(maxSpread, Math.max(0, Math.round(spreadOver) || 0));
+  let now = gap, extra = 0;
+  if (k > 0 && gap > mustNow + 0.005){
+    now = mustNow;
+    let lo = 0, hi = gap;
+    for (let n = 0; n < 50; n++){ const mid = (lo + hi) / 2; if (run(mustNow, mid, k).low >= -0.005) hi = mid; else lo = mid; }
+    extra = hi;
+  }
   const soon = [...byDay.entries()].filter(([d]) => d < S).sort(([a], [b]) => a.localeCompare(b))
     .map(([date, x]) => ({ date, amount: x.amt, names: x.names }));
   const restOfMonth = [...regular.entries()].filter(([d]) => d < S).reduce((n, [, a]) => n + a, 0);
-
-  // Spreading: the least extra on each of the first k transfers that never runs dry.
-  let extra = 0;
-  if (topUp > beforeStart + 0.005){
-    let lo = 0, hi = topUp;
-    for (let n = 0; n < 50; n++){ const mid = (lo + hi) / 2; if (run(beforeStart, mid, spreadOver).low >= -0.005) hi = mid; else lo = mid; }
-    extra = hi;
-  }
   return {
-    start: S, monthly: M, have: balance,
-    need: balance + topUp, topUp, spare: topUp > 0 ? 0 : base.low,
-    spread: { over: spreadOver, now: beforeStart, extra, first: M + extra, until: nthDue(S, 'month', spreadOver) },
+    start: S, monthly: M, have: balance, maxSpread,
+    should: balance - base.low,                              // what the account should hold today
+    gap, ahead: Math.max(0, base.low), topUp: gap, mustNow,
+    plan: { over: extra > 0 ? k : 0, now, extra, first: M + extra, then: extra > 0 ? nthDue(S, 'month', k) : S },
+    spread: { over: k, now, extra, first: M + extra, until: nthDue(S, 'month', k) },   // older name, kept for tests
+    spare: Math.max(0, base.low), need: balance + gap,
     soon, restOfMonth,
   };
 }

@@ -914,3 +914,9 @@ canvas{ display:block; }
 .bill-row .mono{ font-size:14.5px; white-space:nowrap; }
 .bill-row .tick{ width:26px; height:26px; font-size:13px; }
 .tick-gap{ width:26px; flex:none; }
+/* Ledger: catch-up schedule and slider */
+.sched-row{ display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding:9px 0; border-bottom:1px solid var(--line-soft); }
+.sched-row:last-child{ border-bottom:0; }
+.sched-row b{ font-size:17px; } .sched-row small{ color:var(--muted); font-size:12px; }
+.range{ width:100%; margin:14px 0 6px; accent-color:var(--accent-1); height:28px; }
+.bill-row .mono small{ font-size:11px; margin-left:1px; }
