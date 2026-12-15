@@ -1,6 +1,6 @@
 /* Bills against a bank balance: due dates, repeats, and the balance played forward. */
 import { ok, done } from '../lib.mjs';
-import { nthDue, dueDates, nextDue, forecast, byDay, nextBig, weeklyReserve, daysFrom } from '../../assets/js/core/bills.js';
+import { nthDue, dueDates, nextDue, forecast, byDay, nextBig, weeklyReserve, daysFrom, benchmark } from '../../assets/js/core/bills.js';
 
 ok(nthDue('2027-01-31', 'month', 1) === '2027-02-28' && nthDue('2027-01-31', 'month', 2) === '2027-03-31', 'monthly keeps the 31st, clamped in February');
 ok(nthDue('2028-02-29', 'year', 1) === '2029-02-28', 'a leap-day yearly bill lands on 28 Feb');
@@ -43,4 +43,23 @@ ok(Math.round(big.perWeek) === Math.round(2920 / (big.days / 7)), `put aside ${M
 ok(big.after === 500 - 250 - 2920, 'and the balance after it shows the shortfall');
 ok(Math.round(weeklyReserve(car)) === Math.round(3170 / 52), 'yearly bills cost 3,170 / 52 a week to keep aside');
 ok(forecast({ balance: null, bills: car, today: '2026-12-15' }).now === null, 'no balance, no expected figure');
+
+// what is in Up against the Up bills (no income)
+{
+  const bal = { amount: 5000, at: '2026-12-15' };
+  let bm = benchmark({ balance: bal, bills: car, today: '2026-12-15' });
+  ok(bm.start === 5000 && bm.rows[0].due === 250 && bm.rows[0].left === 4750, 'next 30 days: roadside, 4,750 left');
+  ok(bm.rows[1].due === 250, 'next 3 months (to 16 Mar): still just roadside');
+  ok(bm.rows[2].due === 3170 && bm.rows[2].left === 1830, 'next 12 months: all 3,170, 1,830 left');
+  ok(bm.short === null, 'covered all year');
+  bm = benchmark({ balance: { amount: 2000, at: '2026-12-15' }, bills: car, today: '2026-12-15' });
+  ok(bm.short?.date === '2027-04-01' && bm.short.left === 2000 - 250 - 2920, 'with 2,000 in, short by 1,170 on 1 April');
+  bm = benchmark({ balance: bal, bills: car, today: '2026-12-26' });
+  ok(bm.start === 4750 && bm.since === 250 && bm.sincePaid[0].name === 'Roadside assistance', 'after 25 Dec, roadside has come out of what was entered');
+  const mortgage = [{ id: 'm', name: 'Mortgage', amount: 2400, freq: 'month' }];
+  bm = benchmark({ balance: bal, bills: mortgage, today: '2026-12-15' });
+  ok(Math.abs(bm.rows[0].due - 2400 * 12 * 30 / 365) < 0.01, 'an undated monthly bill counts about once in 30 days');
+  ok(bm.short?.date === '2027-02-17', '5,000 runs out on day 64 at 2,400 a month: 17 Feb');
+  ok(benchmark({ balance: null, bills: car, today: '2026-12-15' }) === null, 'no balance, nothing to compare');
+}
 done('bills');

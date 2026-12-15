@@ -76,7 +76,7 @@ assets/
       musclemap.js        front and back of the body shaded by sets (pure: counting and an SVG string)
       anatomy.js          the anatomical figure it paints on: one path per muscle (MIT paths, see header)
       pump.js             post-workout photos: which session a photo followed, what it pumped, the wording
-      bills.js            due dates and the bank balance played forward (pure)
+      bills.js            due dates and the Up balance projected forward (pure)
       scratch.js          scratchies rules (pure): sources, caps, odds, pity, claim, buy
       sfx.js              synthesised sounds: scratch noise, reveal chimes
       foodlib.js          your foods: per-100 maths, calorie check, matching, barcodes, Open Food Facts
@@ -98,7 +98,7 @@ assets/
       forge/              Training (20 files, see below)
       clear.js            Nicotine: the taper
       shout.js            People: mates and plans
-      ledger.js           Money: budget and the house
+      ledger.js           Money: budget, fixed costs, goals, the Up balance projected
       vale.js             Spanish
       cryptic.js          Cryptic: one clue a day
     data/               content, no logic

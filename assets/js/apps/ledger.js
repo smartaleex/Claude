@@ -1,24 +1,21 @@
 /* ============================================================
-   Ledger — money, and specifically: can I buy this place?
+   Ledger — money: what comes in, what goes out, what is in Up.
 
    Deliberately NOT a transaction logger. The question worth answering
    each month is "what should move where", not "what did I spend on
    coffee". So it models income, fixed costs and savings goals, then
    produces a transfer plan you can action in your banking app.
 
-   Bills: any fixed cost or income can carry its next due date. With the
-   bank balance entered once, Ledger plays every dated bill and pay day
-   forward (core/bills.js): what the account should hold now, and after
-   each bill coming up, so the big yearly ones are not a surprise.
+   The Up balance: type in what is in the Up account and Ledger projects
+   it forward (core/bills.js) from the income and fixed costs paid in or
+   out of Up (or with no bank set). Ones with a due date land on their
+   day, like the yearly car bills; the rest are spread evenly.
 
-   All arithmetic is local and deterministic. AI is used only where a
-   number genuinely has to be looked up — stamp duty and the government
-   fees that go with it, which vary by state, price and buyer status.
+   All arithmetic is local and deterministic. No AI here.
    ============================================================ */
 
 import { Slice, uid, today } from '../core/store.js';
-import { forecast, nextBig, weeklyReserve, nextDue } from '../core/bills.js';
-import { ask } from '../core/ai.js';
+import { benchmark, nextDue } from '../core/bills.js';
 import {
   esc, money, round, toast, openSheet, closeSheet, sheetVal, sheetNum,
   bindActions, empty, paintApp } from '../core/ui.js';
@@ -34,13 +31,13 @@ const store = new Slice('ledger', {
   incomes: [],       // { id, name, amount, freq, bank }
   recurring: [],     // { id, name, amount, freq, kind, category, bank }
   goals: [],         // { id, name, target, saved, monthly, bank, note }
-  scenarios: [],
+  scenarios: [],     // the old house tab; kept so nothing is lost, no longer shown
   banks: DEFAULT_BANKS,
   categories: DEFAULT_CATEGORIES,
   income: { amount: 0, freq: 'month' },   // legacy single income, migrated
   spends: [],
   cats: [],
-  balance: null,     // { amount, at (day key), bank }: what was in the account that day
+  balance: null,     // { amount, at (day key) }: what was in Up that day
   balanceLog: [],    // { at, amount, expected }: each time it was checked
   seeded: {},        // one-off loads already done, so a deleted item stays deleted
 });
@@ -73,7 +70,7 @@ const conversionNote = (amt, freq) => {
   if (freq === 'fortnight') return `${money(amt)} × 26 ÷ 12`;
   if (freq === 'quarter')   return `${money(amt)} ÷ 3`;
   if (freq === 'year')      return `${money(amt)} ÷ 12`;
-  if (freq === 'once')      return 'One-off: in the bills forecast, not the monthly total';
+  if (freq === 'once')      return 'One-off: in the Up projection, not the monthly total';
   return '';
 };
 
@@ -97,122 +94,87 @@ function migrate(){
   });
 }
 
-/* ---------------- bills forecast ---------------- */
-const fc = () => {
-  const s = store.get();
-  return forecast({ balance: s.balance, bills: s.recurring, incomes: s.incomes, today: today() });
-};
-const fmtDay = (k, withYear) => {
-  const [y, m, d] = k.split('-').map(Number);
-  const t = new Date(y, m - 1, d);
-  return t.toLocaleDateString('en-AU', { weekday:'short', day:'numeric', month:'short', ...(withYear || y !== new Date().getFullYear() ? { year:'numeric' } : {}) });
-};
-const inDays = n => n === 0 ? 'today' : n === 1 ? 'tomorrow' : n < 14 ? `in ${n} days` : n < 70 ? `in ${Math.round(n / 7)} weeks` : `in ${Math.round(n / 30.4)} months`;
-
 const monthlyIncome = () => store.get().incomes.reduce((n,i) => n + toMonthly(i.amount, i.freq), 0);
 const monthlyFixed  = () => store.get().recurring.reduce((n,r) => n + toMonthly(r.amount, r.freq), 0);
 const monthlyGoals  = () => store.get().goals.reduce((n,g) => n + (g.monthly || 0), 0);
 const leftover      = () => monthlyIncome() - monthlyFixed() - monthlyGoals();
 
-/* ---------------- mortgage maths ---------------- */
-export function monthlyRepayment(principal, annualRatePct, years){
-  const r = annualRatePct / 100 / 12;
-  const n = years * 12;
-  if (n <= 0) return 0;
-  if (r === 0) return principal / n;
-  return principal * r / (1 - Math.pow(1 + r, -n));
+/* ---------------- the Up balance ---------------- */
+const ACCOUNT = 'Up';
+const inUp = x => !x.bank || x.bank === ACCOUNT;
+const bench = () => {
+  const s = store.get();
+  return benchmark({ balance: s.balance, bills: s.recurring.filter(inUp), today: today() });
+};
+const fmtDay = k => {
+  const [y, m, d] = k.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-AU', { day:'numeric', month:'short', ...(y !== new Date().getFullYear() ? { year:'numeric' } : {}) });
+};
+const names = list => list.length > 2 ? `${esc(list[0])} and ${list.length - 1} more` : list.map(esc).join(' and ');
+
+/* "I have $x in Up": checked against the bills that come out of Up. */
+function balanceHTML(){
+  const s = store.get(), bm = bench();
+  const input = `<div class="row" style="gap:8px;margin-top:12px">
+      <input class="input grow" id="up-bal" type="number" inputmode="decimal" step="0.01" placeholder="${bm ? 'New balance' : 'e.g. 4250'}" style="min-width:0">
+      <button class="btn btn-primary" data-act="upsave">${bm ? 'Update' : 'Save'}</button>
+    </div>`;
+  if (!bm) return `
+  <div class="card in">
+    <div class="card-title">How much is in Up?</div>
+    <p class="card-note" style="margin:6px 0 0">Type in the balance from the Up app. Ledger checks it against the bills that come out of Up.</p>
+    ${input}
+  </div>`;
+  const label = d => d <= 31 ? 'Next 30 days' : d <= 92 ? 'Next 3 months' : 'Next 12 months';
+  const verdict = bm.short
+    ? `<div style="margin-top:12px;color:var(--bad);font-weight:700;line-height:1.45">Short by ${money(-bm.short.left)} on ${fmtDay(bm.short.date)}${bm.short.id ? `, when ${esc(bm.short.name)} comes out` : ', as your regular bills add up'}.</div>`
+    : `<div style="margin-top:12px;font-weight:600;line-height:1.45">Covers every Up bill for the next 12 months, with ${money(bm.rows[bm.rows.length - 1].left)} to spare.</div>`;
+  const dated = bm.ahead.slice(0, 8);
+  return `
+  <div class="card in">
+    <div class="spread"><div class="card-note">In Up</div><span class="tiny muted">as of ${fmtDay(s.balance.at)}</span></div>
+    <div class="disp" style="font-size:32px;margin-top:2px">${money(bm.start, 2)}</div>
+    ${bm.since ? `<div class="tiny muted" style="margin-top:4px;line-height:1.5">You entered ${money(s.balance.amount, 2)}, less ${names(bm.sincePaid.map(e => e.name))} (${money(bm.since)}) since.</div>` : ''}
+    ${input}
+    ${verdict}
+    <div style="margin-top:8px">
+      ${bm.rows.map(r => rowLine(`${label(r.days)} · ${money(r.due)} of bills`,
+        `<span style="${r.left < 0 ? 'color:var(--bad);font-weight:700' : ''}">${money(r.left)} left</span>`)).join('')}
+    </div>
+    ${dated.length ? `<div class="sec" style="margin-top:16px">Dated Up bills</div>
+    ${dated.map(e => rowLine(`${fmtDay(e.date)} · ${esc(e.name)} ${money(-e.amount)}`,
+      e.left < 0 ? `<b style="color:var(--bad)">short ${money(-e.left)}</b>` : `<span style="color:var(--good)">✓ ${money(e.left)}</span>`)).join('')}` : ''}
+    <div class="tiny muted" style="margin-top:10px;line-height:1.5">Counts fixed costs paid from ${ACCOUNT} or with no bank set. Ones with a due date land on that day; the rest are spread evenly. Pay is not counted.</div>
+  </div>`;
 }
 
-/** NSW transfer duty, residential, general rates. Indexed annually, so
-    the AI lookup is the better path when it's available. */
-export function stampDutyNSW(price){
-  const bands = [
-    [17000, 0, 1.25], [36000, 212, 1.50], [97000, 497, 1.75],
-    [364000, 1564, 3.50], [1212000, 10909, 4.50],
-    [3636000, 49027, 5.50], [Infinity, 182390, 7.00],
-  ];
-  for (let i = 0; i < bands.length; i++){
-    if (price <= bands[i][0]){
-      const lower = i === 0 ? 0 : bands[i-1][0];
-      return bands[i][1] + (price - lower) * bands[i][2] / 100;
-    }
-  }
-  return price * 0.07;
-}
-
-export function modelScenario(sc){
-  const price   = sc.price || 0;
-  const deposit = (sc.deposit || 0) + (sc.gift || 0);
-  const loan    = Math.max(0, price - deposit);
-  const lvr     = price > 0 ? loan / price * 100 : 0;
-
-  // A looked-up duty wins over the built-in table when we have one.
-  const duty = sc.dutyOverride != null ? sc.dutyOverride
-             : sc.firstHome ? 0 : stampDutyNSW(price);
-  const lmi  = lvr > 80 ? loan * 0.02 : 0;
-
-  const govFees = (sc.transferFee || 0) + (sc.mortgageReg || 0);
-  const buyCosts = (sc.legal || 0) + (sc.inspection || 0) + (sc.loanFee || 0) + (sc.moving || 0);
-  const upfront = deposit + duty + lmi + govFees + buyCosts;
-
-  const repay    = monthlyRepayment(loan, sc.rate ?? 6.0, sc.years ?? 30);
-
-  // Property-specific costs
-  const strataM  = toMonthly(sc.strata, sc.strataFreq || 'quarter');
-  const councilM = toMonthly(sc.council, sc.councilFreq || 'year');
-  const insureM  = toMonthly(sc.insurance, 'year');
-  const contentsM= toMonthly(sc.contents, 'year');
-  const maintM   = toMonthly(sc.maintenance, 'year');
-
-  // Utilities — the bills that come with running the place
-  const elecM    = toMonthly(sc.electricity, sc.utilFreq || 'quarter');
-  const gasM     = toMonthly(sc.gas, sc.utilFreq || 'quarter');
-  const waterM   = toMonthly(sc.water, sc.utilFreq || 'quarter');
-  const netM     = toMonthly(sc.internet, 'month');
-  const utilities = elecM + gasM + waterM + netM;
-
-  const propertyCosts = strataM + councilM + insureM + contentsM + maintM;
-  const housing = repay + propertyCosts + utilities;
-
-  /* Costs that stop when you buy — rent above all, but often current
-     utilities too, since the scenario now counts its own. Without this
-     the model charges you rent AND a mortgage, making every scenario
-     look worse than it is. */
-  const replacedIds = sc.replaces || [];
-  const replaced = store.get().recurring
-    .filter(r => replacedIds.includes(r.id))
-    .reduce((n,r) => n + toMonthly(r.amount, r.freq), 0);
-
-  const income   = monthlyIncome();
-  const fixedNow = monthlyFixed() - replaced;
-  const afterAll = income - fixedNow - housing;
-  const ratio    = income > 0 ? housing / income * 100 : 0;
-
-  // +3% is roughly the serviceability buffer lenders must test against.
-  const stressRepay = monthlyRepayment(loan, (sc.rate ?? 6.0) + 3, sc.years ?? 30);
-  const stressLeft  = income - fixedNow - (stressRepay + propertyCosts + utilities);
-
-  return {
-    loan, lvr, duty, lmi, govFees, buyCosts, upfront, deposit,
-    repay, strataM, councilM, insureM, contentsM, maintM,
-    elecM, gasM, waterM, netM, utilities, propertyCosts,
-    housing, replaced, fixedNow, afterAll, ratio, stressRepay, stressLeft,
-    verdict: ratio > 45 ? 'stretched' : ratio > 33 ? 'tight' : 'comfortable',
-  };
+function saveBalance(){
+  const raw = (document.getElementById('up-bal')?.value || '').replace(/[$,\s]/g, '');
+  if (raw === '' || isNaN(+raw)){ toast('Type the balance in'); return; }
+  const before = bench();
+  const amount = round(+raw, 2);
+  store.update(st => {
+    st.balance = { amount, at: today() };
+    st.balanceLog = [{ at: today(), amount, expected: before ? round(before.start, 2) : null }, ...(st.balanceLog || [])].slice(0, 30);
+  });
+  // Only dated bills are taken off between updates, so a gap is worth knowing about.
+  const diff = before && before.since ? amount - before.start : 0;
+  toast(Math.abs(diff) < 1 ? 'Saved'
+    : `Saved. ${money(Math.abs(diff), 2)} ${diff > 0 ? 'more' : 'less'} than expected after the dated bills.`, 3600);
+  render();
 }
 
 /* ---------------- summary ---------------- */
 export async function summary(){
   await store.load();
   migrate();
-  const f = fc(), next = f.ahead.find(e => e.kind === 'bill');
-  const nextLine = next ? `Next: ${next.name} ${money(-next.amount)}, ${fmtDay(next.date)}` : '';
-  if (f.hasBalance) return {
-    headline: money(f.now) + ' in the bank',
-    detail: nextLine || 'No bills dated yet',
-    badge: f.low && f.low.after < 0 ? 'Short' : null,
+  const bm = bench();
+  if (bm) return {
+    headline: money(bm.start) + ' in Up',
+    detail: bm.short ? `Short ${money(-bm.short.left)} on ${fmtDay(bm.short.date)}` : 'Covers the Up bills for 12 months',
+    badge: bm.short ? 'Short' : null,
   };
-  if (!store.get().incomes.length) return { headline:'Not set up', detail: nextLine || 'Add your income to get started' };
+  if (!store.get().incomes.length) return { headline:'Not set up', detail:'Add your income to get started' };
   const left = leftover();
   return {
     headline: money(left) + ' spare',
@@ -236,20 +198,18 @@ function paintView(){
       <div>
         <div class="eyebrow">Money · Ledger</div>
         <h1 class="page-h1">${
-          tab==='plan' ? 'The plan' : tab==='bills' ? 'Bills' : tab==='fixed' ? 'Fixed costs' :
-          tab==='goals' ? 'Goals' : 'The house'}</h1>
+          tab==='plan' ? 'The plan' : tab==='fixed' ? 'Fixed costs' : 'Goals'}</h1>
       </div>
       <button class="chip" data-act="settings">${icon('settings',18)}</button>
     </div>
   </header>
 
   <div class="seg sticky" style="margin:16px 0">
-    ${[['plan','Plan'],['bills','Bills'],['fixed','Fixed'],['goals','Goals'],['house','House']].map(([v,l]) =>
+    ${[['plan','Plan'],['fixed','Fixed'],['goals','Goals']].map(([v,l]) =>
       `<button class="${tab===v?'on':''}" data-act="tab" data-v="${v}">${l}</button>`).join('')}
   </div>
 
-  ${tab==='plan' ? planHTML() : tab==='bills' ? billsHTML() : tab==='fixed' ? fixedHTML()
-   : tab==='goals' ? goalsHTML() : houseHTML()}`;
+  ${tab==='plan' ? planHTML() : tab==='fixed' ? fixedHTML() : goalsHTML()}`;
 
   bind();
 }
@@ -266,7 +226,7 @@ function render(){
 function planHTML(){
   const s = store.get();
   if (!s.incomes.length){
-    return `<div class="card in">
+    return `${balanceHTML()}<div class="card in" style="margin-top:12px">
       <div class="card-title">Start here</div>
       <p class="card-note" style="margin:8px 0 14px">
         Add what comes in and what goes out automatically. This app doesn't want every coffee —
@@ -281,7 +241,8 @@ function planHTML(){
   const pct = x => inc > 0 ? Math.max(0, Math.min(100, x / inc * 100)) : 0;
 
   return `
-  <div class="hero in">
+  ${balanceHTML()}
+  <div class="hero in" style="margin-top:12px">
     <div class="spread" style="align-items:flex-start">
       <div><div class="hero-num">${money(Math.max(0,left))}</div>
         <div class="hero-cap">spare each month, after everything</div></div>
@@ -378,106 +339,6 @@ function transferPlanHTML(){
 const rowLine = (l, v) => `<div class="spread" style="padding:8px 0;border-bottom:1px solid var(--line-soft)">
   <span class="card-note">${l}</span><span class="mono" style="font-size:14.5px">${v}</span></div>`;
 
-/* ---------------- bills: the balance played forward ---------------- */
-function billsHTML(){
-  const s = store.get(), f = fc(), t = today();
-  const big = nextBig(f.ahead, t);
-  const dated = s.recurring.filter(r => r.next);
-  const reserve = weeklyReserve(dated);
-  const undated = s.recurring.filter(r => !r.next && r.freq !== 'once');
-  const out = f.past.filter(e => e.amount < 0).reduce((n, e) => n - e.amount, 0);
-  const inn = f.past.filter(e => e.amount > 0).reduce((n, e) => n + e.amount, 0);
-
-  const balCard = f.hasBalance ? `
-  <div class="card in">
-    <div class="card-note">Should be in the account now</div>
-    <div class="disp" style="font-size:34px;margin-top:2px;${f.now < 0 ? 'color:var(--bad)' : ''}">${money(f.now, 2)}</div>
-    <div class="tiny muted" style="margin-top:6px;line-height:1.5">
-      ${money(s.balance.amount, 2)} on ${fmtDay(s.balance.at)}${out || inn ? `, then ${out ? `${money(out)} of bills out` : ''}${out && inn ? ' and ' : ''}${inn ? `${money(inn)} pay in` : ''}` : ', nothing due since'}.
-    </div>
-    <button class="btn btn-plain btn-sm block" style="margin-top:12px" data-act="setbal">Check it against the real balance</button>
-  </div>` : `
-  <div class="card in">
-    <div class="card-title">What is in the account right now?</div>
-    <p class="card-note" style="margin:8px 0 14px">Enter it once. Each bill below then comes off on its date, so you can see what the account should hold before and after the big ones.</p>
-    <button class="btn btn-primary block" data-act="setbal">Enter the balance</button>
-  </div>`;
-
-  const bigCard = big ? `
-  <div class="card in" style="margin-top:12px">
-    <div class="spread"><div class="card-note">Next big day</div><span class="badge">${inDays(big.days)}</span></div>
-    <div class="disp" style="font-size:24px;margin-top:4px">${money(big.total)} on ${fmtDay(big.date)}</div>
-    <div class="tiny muted" style="margin-top:4px;line-height:1.5">${[...big.items].sort((a, b) => a.amount - b.amount).map(e => esc(e.name)).join(', ')}</div>
-    <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line-soft);line-height:1.5">
-      ${f.hasBalance
-        ? (big.after >= 0
-            ? `The account covers it, with <b>${money(big.after)}</b> left after.`
-            : `<b style="color:var(--bad)">Short by ${money(-big.after)}</b> on the day. Put aside <b>${money(Math.ceil(-big.after / Math.max(1, big.days / 7)))} a week</b> from now to cover it.`)
-        : `To have it ready, put aside <b>${money(Math.ceil(big.perWeek))} a week</b> from now.`}
-    </div>
-  </div>` : '';
-
-  // the timeline, by month
-  let month = '';
-  const rows = f.ahead.map(e => {
-    const [y, m] = e.date.split('-');
-    const head = `${y}-${m}` !== month ? (month = `${y}-${m}`, `<div class="sec">${new Date(+y, +m - 1, 1).toLocaleDateString('en-AU', { month:'long', year:'numeric' })}</div>`) : '';
-    const bill = e.kind === 'bill';
-    return `${head}<button class="rowcard" data-act="${bill ? 'editfixed' : 'editincome'}" data-id="${e.id}" style="width:100%;text-align:left">
-      <div class="grow">
-        <div class="spread" style="align-items:baseline"><b>${esc(e.name)}</b>
-          <span class="mono" style="color:${bill ? 'var(--ink)' : 'var(--good)'}">${bill ? '−' : '+'}${money(Math.abs(e.amount), 2)}</span></div>
-        <div class="spread" style="align-items:baseline"><span class="sub">${fmtDay(e.date)}</span>
-          ${f.hasBalance ? `<span class="sub" style="${e.after < 0 ? 'color:var(--bad);font-weight:700' : ''}">leaves ${money(e.after)}</span>` : ''}</div>
-      </div>
-    </button>`;
-  }).join('');
-
-  return `
-  ${balCard}
-  ${bigCard}
-  ${reserve ? `<div class="tiny muted in" style="margin:12px 2px 0;line-height:1.5">Your yearly and quarterly bills come to <b>${money(Math.ceil(reserve))} a week</b> to keep aside for good, ${money(Math.round(reserve * 52))} a year.</div>` : ''}
-  <div class="spread" style="margin-top:18px"><div class="sec" style="margin:0">Next 12 months</div>
-    <button class="btn btn-soft btn-sm" data-act="addbill">+ Add a bill</button></div>
-  ${f.ahead.length ? `<div class="stack" style="gap:8px">${rows}</div>`
-    : empty(icon('note', 34), 'No dated bills yet.<br>Add one with its next due date.')}
-  ${undated.length ? `<div class="tiny muted" style="margin-top:14px;line-height:1.5">${undated.length} fixed cost${undated.length === 1 ? ' has' : 's have'} no due date, so ${undated.length === 1 ? 'it is' : 'they are'} not in this forecast: ${undated.slice(0, 4).map(r => esc(r.name)).join(', ')}${undated.length > 4 ? '…' : ''}. Add a date in Fixed.</div>` : ''}
-  ${!s.incomes.some(i => i.next) ? `<div class="tiny muted" style="margin-top:10px;line-height:1.5">Pay days are not in here yet, so the balance only goes down. Give your income a next pay day to count it in.</div>
-    <button class="btn btn-plain btn-sm block" style="margin-top:8px" data-act="${s.incomes.length ? 'editincome' : 'addincome'}" ${s.incomes[0] ? `data-id="${s.incomes[0].id}"` : ''}>${s.incomes.length ? 'Add a pay day' : 'Add your income'}</button>` : ''}`;
-}
-
-/** Enter the real balance. Shows how far it is from what the app expected. */
-function openBalance(){
-  const f = fc();
-  const expected = f.hasBalance ? f.now : null;
-  openSheet(`
-    <h2>What is in the account?</h2>
-    <p class="sub">The figure in your banking app right now. Bills due today count as already out.</p>
-    <label class="label">Balance today</label>
-    <input class="input" type="number" inputmode="decimal" step="0.01" id="b-amt" value="" placeholder="${expected != null ? round(expected, 2) : '0'}">
-    ${expected != null ? `<div class="tiny muted" style="margin-top:8px">Ledger expects ${money(expected, 2)}.</div>` : ''}
-    <button class="btn btn-primary block" style="margin-top:18px" data-act="save">Save</button>
-    <button class="btn btn-ghost block" data-act="close">Cancel</button>`);
-  setTimeout(() => document.getElementById('b-amt')?.focus(), 250);
-  bindActions(document.querySelector('.sheet'), {
-    save: () => {
-      const raw = sheetVal('b-amt').trim();
-      if (raw === '' || isNaN(+raw)){ toast('Type the balance in'); return; }
-      const amount = round(+raw, 2);
-      store.update(st => {
-        st.balance = { amount, at: today() };
-        st.balanceLog = [{ at: today(), amount, expected }, ...(st.balanceLog || [])].slice(0, 30);
-      });
-      closeSheet();
-      const diff = expected == null ? 0 : amount - expected;
-      toast(expected == null || Math.abs(diff) < 1 ? 'Balance saved'
-        : `${money(Math.abs(diff), 2)} ${diff > 0 ? 'more' : 'less'} than expected. Something ${diff > 0 ? 'came in' : 'went out'} that Ledger does not know about.`, 4200);
-      render();
-    },
-    close: closeSheet,
-  });
-}
-
 /* ---------------- fixed costs ---------------- */
 function fixedHTML(){
   const s = store.get();
@@ -546,7 +407,7 @@ function goalsHTML(){
     return `<div class="card in">
       <div class="card-title">Savings goals</div>
       <p class="card-note" style="margin:8px 0 14px">
-        A house deposit, a buffer, a trip. Set a target and a monthly amount, and the Plan tab
+        A buffer, a trip, the renovation. Set a target and a monthly amount, and the Plan tab
         turns it into a list of transfers.
       </p>
       <button class="btn btn-primary block" data-act="addgoal">Add a goal</button>
@@ -587,400 +448,6 @@ function goalsHTML(){
   </div>`;
 }
 
-/* ---------------- house ---------------- */
-function houseHTML(){
-  const scs = store.get().scenarios;
-  return `
-  <div class="card in" style="background:var(--accent-tint);border-color:transparent">
-    <div class="card-title">Property scenarios</div>
-    <p class="card-note" style="margin-top:6px">
-      Every cost of buying, not just the repayment: stamp duty, LMI, legals, inspections, strata,
-      rates, insurance — plus what happens if rates rise 3%.
-    </p>
-    <button class="btn btn-primary block" style="margin-top:14px" data-act="addsc">+ New scenario</button>
-  </div>
-
-  ${!scs.length ? empty(icon('money',34),'No scenarios yet.<br>Add a place you\'re considering and see what it does to your month.') :
-    `<div class="stack" style="margin-top:14px;gap:10px">${scs.map(sc => {
-      const m = modelScenario(sc);
-      const tone = m.verdict === 'comfortable' ? 'good' : m.verdict === 'tight' ? 'warn' : 'bad';
-      return `<button class="card in" data-act="opensc" data-id="${sc.id}" style="width:100%;text-align:left">
-        <div class="spread">
-          <div class="grow">
-            <b style="font-size:15.5px">${esc(sc.name)}</b>
-            <div class="tiny muted" style="margin-top:2px">${money(sc.price)} · ${money(m.deposit)} down · ${round(m.lvr,0)}% LVR</div>
-          </div>
-          <span class="badge ${tone}">${m.verdict}</span>
-        </div>
-        <div class="hr" style="margin:12px 0"></div>
-        <div class="grid3" style="gap:8px">
-          <div><div class="tiny muted">Cash needed</div><b class="mono" style="font-size:14px">${money(m.upfront)}</b></div>
-          <div><div class="tiny muted">All housing</div><b class="mono" style="font-size:14px">${money(m.housing)}</b></div>
-          <div><div class="tiny muted">Left over</div>
-            <b class="mono" style="font-size:14px;color:${m.afterAll<0?'var(--bad)':'var(--good)'}">${money(m.afterAll)}</b></div>
-        </div>
-      </button>`;
-    }).join('')}</div>`}`;
-}
-
-function openScenario(id){
-  const sc = store.get().scenarios.find(x => x.id === id);
-  if (!sc) return;
-  const m = modelScenario(sc);
-  const tone = m.verdict === 'comfortable' ? 'good' : m.verdict === 'tight' ? 'warn' : 'bad';
-
-  openSheet(`
-    <h2>${esc(sc.name)}</h2>
-    <p class="sub">${money(sc.price)} at ${sc.rate}% over ${sc.years} years${sc.suburb ? ' · ' + esc(sc.suburb) : ''}</p>
-
-    <div class="card tight sunk" style="margin-bottom:14px">
-      <div class="spread"><span class="card-note">Verdict</span><span class="badge ${tone}">${m.verdict}</span></div>
-      <div class="tiny muted" style="margin-top:8px;line-height:1.6">
-        Housing eats <b>${round(m.ratio,0)}%</b> of your income.
-        Under 33% is comfortable, over 45% means most decisions get made for you.
-      </div>
-    </div>
-
-    <label class="label">Cash needed upfront</label>
-    ${rowLine('Deposit', money(sc.deposit || 0))}
-    ${sc.gift ? rowLine('Family contribution', money(sc.gift)) : ''}
-    ${rowLine('Stamp duty' + (sc.firstHome ? ' (exempt)' : '') + (sc.dutyOverride != null ? ' ·&nbsp;looked&nbsp;up' : ''), money(m.duty))}
-    ${m.lmi ? rowLine('LMI (LVR over 80%)', money(m.lmi)) : ''}
-    ${m.govFees ? rowLine('Transfer & mortgage registration', money(m.govFees)) : ''}
-    ${m.buyCosts ? rowLine('Legals, inspection, loan fee, moving', money(m.buyCosts)) : ''}
-    ${rowLine('<b>Total cash needed</b>', '<b>' + money(m.upfront) + '</b>')}
-
-    <label class="label" style="margin-top:18px">The property, every month</label>
-    ${rowLine('Mortgage', money(m.repay))}
-    ${m.strataM ? rowLine('Strata', money(m.strataM)) : ''}
-    ${m.councilM ? rowLine('Council rates', money(m.councilM)) : ''}
-    ${m.insureM ? rowLine('Home / building insurance', money(m.insureM)) : ''}
-    ${m.contentsM ? rowLine('Contents insurance', money(m.contentsM)) : ''}
-    ${m.maintM ? rowLine('Maintenance allowance', money(m.maintM)) : ''}
-
-    ${m.utilities ? `<label class="label" style="margin-top:18px">Running it</label>
-      ${m.elecM ? rowLine('Electricity', money(m.elecM)) : ''}
-      ${m.gasM ? rowLine('Gas', money(m.gasM)) : ''}
-      ${m.waterM ? rowLine('Water', money(m.waterM)) : ''}
-      ${m.netM ? rowLine('Internet', money(m.netM)) : ''}
-      ${rowLine('<b>Utilities</b>', '<b>' + money(m.utilities) + '</b>')}` : ''}
-
-    <label class="label" style="margin-top:18px">The bottom line</label>
-    ${rowLine('<b>Total housing</b>', '<b>' + money(m.housing) + '</b>')}
-    ${rowLine('Your other fixed costs', money(m.fixedNow))}
-    ${m.replaced ? rowLine(`Costs that stop when you buy`, '−' + money(m.replaced)) : ''}
-    ${rowLine('<b>Left to live on</b>',
-      `<b style="color:${m.afterAll<0?'var(--bad)':'var(--good)'}">${money(m.afterAll)}</b>`)}
-
-    ${!m.replaced ? `<div class="tiny muted" style="margin-top:10px;line-height:1.55">
-      Nothing marked as replaced. If you're paying rent or utilities now, tick them under
-      <b>Edit → What stops when you buy</b> — otherwise this charges you for both and every
-      scenario looks worse than it is.
-    </div>` : ''}
-
-    <div class="card tight sunk" style="background:${m.stressLeft<0?'var(--bad-tint)':'var(--surface-2)'};margin-top:16px">
-      <div class="card-title" style="font-size:14.5px">If rates rise 3%</div>
-      <div class="tiny" style="margin-top:6px;line-height:1.6;color:${m.stressLeft<0?'var(--bad)':'var(--muted)'}">
-        Repayment goes to <b>${money(m.stressRepay)}</b>, leaving <b>${money(m.stressLeft)}</b> a month.
-        ${m.stressLeft < 0
-          ? 'That does not work — you would be going backwards. This is the test lenders apply, and it is the one that matters.'
-          : 'You would still be above water, which is the point of the test.'}
-      </div>
-    </div>
-
-    <button class="btn btn-plain block" style="margin-top:16px" data-act="lookup">${icon('spark',17)} Look up stamp duty & fees</button>
-    <button class="btn btn-plain block" style="margin-top:8px" data-act="talk">${icon('spark',17)} Talk through this scenario</button>
-    <div id="sc-ai"></div>
-    <button class="btn btn-plain block" style="margin-top:8px" data-act="edit">Edit</button>
-    <button class="btn btn-ghost block" data-act="rm" style="color:var(--bad)">Delete scenario</button>
-    <button class="btn btn-ghost block" data-act="close">Close</button>
-  `);
-
-  bindActions(document.querySelector('.sheet'), {
-    close: closeSheet,
-    edit: () => { closeSheet(); setTimeout(() => editScenario(sc), 200); },
-    rm: () => {
-      store.update(s => { s.scenarios = s.scenarios.filter(x => x.id !== id); });
-      closeSheet(); toast('Deleted'); render();
-    },
-    lookup: (d, btn) => lookupDuty(sc, btn),
-    talk: (d, btn) => talkScenario(sc, m, btn),
-  });
-}
-
-/* ---------------- AI: stamp duty lookup ----------------
-   Duty tables are indexed annually and concessions change with policy,
-   so this is one of the few numbers genuinely worth looking up rather
-   than hardcoding. The result is stored as an override. */
-async function lookupDuty(sc, btn){
-  btn.disabled = true;
-  btn.innerHTML = `<span class="spin dark"></span> Looking up…`;
-  try{
-    const res = await ask({
-      prompt: `You are an Australian conveyancing cost calculator. Work out the government costs for this purchase using the CURRENT published rates for the state.
-
-State: ${sc.state || 'NSW'}
-Purchase price: $${sc.price}
-Property type: ${sc.propertyType || 'apartment'}
-First home buyer: ${sc.firstHome ? 'yes' : 'no'}
-Will live in it (owner-occupier): ${sc.ownerOccupier === false ? 'no, investment' : 'yes'}
-${sc.suburb ? `Suburb: ${sc.suburb}` : ''}
-
-Give the transfer (stamp) duty after any first-home concession or exemption that applies at this price, plus the separate title transfer fee and mortgage registration fee. Amounts in whole dollars.
-
-Respond with ONLY this JSON:
-{"duty":0,"transferFee":0,"mortgageReg":0,"concession":"what concession applied, or 'none'","notes":"one or two sentences on anything price-sensitive or about to change"}`,
-      offline: () => ({
-        duty: sc.firstHome ? 0 : Math.round(stampDutyNSW(sc.price)),
-        transferFee: 178, mortgageReg: 178,
-        concession: sc.firstHome ? 'First home buyer exemption assumed' : 'none',
-        notes: 'Calculated from the built-in NSW general rate table. Thresholds are indexed annually — check Revenue NSW before relying on it for an offer.',
-      }),
-    });
-    const a = res.data;
-    store.update(s => {
-      const x = s.scenarios.find(y => y.id === sc.id);
-      if (x){
-        x.dutyOverride = a.duty;
-        x.transferFee = a.transferFee ?? x.transferFee;
-        x.mortgageReg = a.mortgageReg ?? x.mortgageReg;
-        x.dutyNote = a.notes || '';
-        x.dutySource = res.tier === 3 ? 'Built-in NSW table' : 'Looked up';
-      }
-    });
-    toast(`Stamp duty: ${money(a.duty)}`);
-    closeSheet();
-    setTimeout(() => openScenario(sc.id), 220);
-  }catch(e){
-    toast(e.message || 'Could not look that up');
-    btn.disabled = false;
-    btn.innerHTML = icon('spark',17) + ' Look up stamp duty & fees';
-  }
-}
-
-async function talkScenario(sc, m, btn){
-  btn.disabled = true;
-  btn.innerHTML = `<span class="spin dark"></span> Thinking…`;
-  try{
-    const res = await ask({
-      prompt: `You are a straight-talking Australian mortgage adviser. Assess this purchase.
-
-Property: ${sc.name}${sc.suburb ? ', ' + sc.suburb : ''}, ${money(sc.price)}, ${sc.propertyType || 'apartment'}
-Deposit: ${money(m.deposit)}${sc.gift ? ` (includes ${money(sc.gift)} family contribution)` : ''} — LVR ${round(m.lvr,1)}%
-Loan: ${money(m.loan)} at ${sc.rate}% over ${sc.years} years
-Monthly repayment: ${money(m.repay)}
-Strata ${money(m.strataM)}/mo, council ${money(m.councilM)}/mo, water ${money(m.waterM)}/mo, insurance ${money(m.insureM)}/mo, maintenance ${money(m.maintM)}/mo
-Total housing: ${money(m.housing)}/mo = ${round(m.ratio,1)}% of gross income
-Monthly income: ${money(monthlyIncome())}
-Other fixed commitments: ${money(monthlyFixed())}/mo
-Left over: ${money(m.afterAll)}/mo
-At +3% rates: repayment ${money(m.stressRepay)}, leaving ${money(m.stressLeft)}/mo
-Cash needed at settlement: ${money(m.upfront)}
-${m.lmi ? `LMI payable: ${money(m.lmi)}` : 'No LMI (LVR at or under 80%)'}
-
-Be honest and specific, use the actual numbers, don't hedge everything.
-Respond with ONLY this JSON:
-{"verdict":"one blunt sentence","points":["3-5 specific observations about THIS deal"],"watch":["2-3 things that would change the answer"]}`,
-      offline: () => ({
-        verdict: m.verdict === 'comfortable' ? 'The numbers work on paper, with room to move.'
-               : m.verdict === 'tight' ? 'It fits, but there is not much slack in it.'
-               : 'This is a stretch — housing is taking too big a share.',
-        points: [
-          `Housing takes ${round(m.ratio,0)}% of income. Under 33% is comfortable, over 45% is stressed.`,
-          `You need ${money(m.upfront)} in cash before you get the keys, not just the deposit.`,
-          m.lmi ? `LVR above 80% adds ${money(m.lmi)} of LMI — money you never see again.`
-                : 'LVR at or under 80%, so no LMI. That is the right side of the line.',
-          `At +3% rates you'd be left with ${money(m.stressLeft)} a month.`,
-        ],
-        watch: ['Strata can rise sharply after a special levy.','Check the sinking fund before committing.','Rate movements over the first five years.'],
-      }),
-    });
-    const a = res.data;
-    document.getElementById('sc-ai').innerHTML = `
-      <div class="card tight sunk" style="margin-top:12px">
-        <b style="font-size:15px">${esc(a.verdict)}</b>
-        <ul style="margin:10px 0 0;padding-left:18px;font-size:13.5px;line-height:1.7;color:var(--ink-2)">
-          ${(a.points||[]).map(p => `<li>${esc(p)}</li>`).join('')}
-        </ul>
-        ${(a.watch||[]).length ? `<div class="hr"></div><div class="label">Watch</div>
-          <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.7;color:var(--muted)">
-            ${a.watch.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
-      </div>`;
-  }catch(e){ toast(e.message || 'Could not reach AI'); }
-  finally{ btn.disabled = false; btn.innerHTML = icon('spark',17) + ' Talk through this scenario'; }
-}
-
-/* ---------------- scenario editor ---------------- */
-function editScenario(sc){
-  const isNew = !sc;
-  const d = sc || {
-    name:'', suburb:'', state:'NSW', propertyType:'apartment',
-    price:900000, deposit:180000, gift:0, rate:6.0, years:30,
-    firstHome:false, ownerOccupier:true,
-    strata:1200, strataFreq:'quarter', council:1600, councilFreq:'year',
-    insurance:0, contents:400, maintenance:1500,
-    utilFreq:'quarter', electricity:350, gas:200, water:250, internet:80,
-    replaces:[],
-    legal:2000, inspection:600, loanFee:600, moving:1000,
-    transferFee:178, mortgageReg:178,
-  };
-  const numField = (id, label, val, step) =>
-    `<div><label class="label">${label}</label>
-     <input class="input" type="number" inputmode="${step?'decimal':'numeric'}" ${step?`step="${step}"`:''} id="${id}" value="${val ?? 0}"></div>`;
-
-  openSheet(`
-    <h2>${isNew ? 'New scenario' : 'Edit scenario'}</h2>
-    <p class="sub">Rough numbers are fine — refine as you learn more.</p>
-
-    <label class="label">Name</label>
-    <input class="input" id="sc-name" value="${esc(d.name)}" placeholder="e.g. 2BR Marrickville">
-    <div class="grid2" style="margin-top:12px">
-      <div><label class="label">Suburb</label><input class="input" id="sc-suburb" value="${esc(d.suburb||'')}" placeholder="Optional"></div>
-      <div><label class="label">State</label>
-        <select class="select" id="sc-state">
-          ${['NSW','VIC','QLD','WA','SA','TAS','ACT','NT'].map(x =>
-            `<option ${d.state===x?'selected':''}>${x}</option>`).join('')}
-        </select></div>
-    </div>
-
-    <label class="label" style="margin-top:16px">Property type</label>
-    <div class="chips" id="sc-type">
-      ${['apartment','townhouse','house'].map(t =>
-        `<button class="chip ${d.propertyType===t?'on':''}" data-act="ptype" data-v="${t}">${t}</button>`).join('')}
-    </div>
-
-    <div class="sec" style="margin-top:20px">The purchase</div>
-    <div class="grid2">
-      ${numField('sc-price','Price', d.price)}
-      ${numField('sc-dep','Your deposit', d.deposit)}
-      ${numField('sc-gift','Family contribution', d.gift)}
-      ${numField('sc-rate','Rate %', d.rate, '0.05')}
-      ${numField('sc-years','Term (years)', d.years)}
-    </div>
-
-    <label class="row" style="margin-top:14px;gap:10px;align-items:center">
-      <input type="checkbox" id="sc-fh" ${d.firstHome?'checked':''} style="width:20px;height:20px">
-      <span style="font-size:14.5px">First home buyer</span>
-    </label>
-    <label class="row" style="margin-top:10px;gap:10px;align-items:center">
-      <input type="checkbox" id="sc-oo" ${d.ownerOccupier!==false?'checked':''} style="width:20px;height:20px">
-      <span style="font-size:14.5px">I'll be living in it</span>
-    </label>
-
-    <div class="sec" style="margin-top:20px">Upfront costs</div>
-    <div class="grid2">
-      ${numField('sc-legal','Conveyancing', d.legal)}
-      ${numField('sc-insp','Building & pest', d.inspection)}
-      ${numField('sc-loanfee','Loan app fee', d.loanFee)}
-      ${numField('sc-moving','Moving', d.moving)}
-      ${numField('sc-transfer','Title transfer fee', d.transferFee)}
-      ${numField('sc-mortreg','Mortgage registration', d.mortgageReg)}
-    </div>
-    <div class="tiny muted" style="margin-top:8px">
-      Stamp duty is calculated automatically, or tap "Look up stamp duty" on the scenario for
-      current rates and concessions.
-    </div>
-
-    <div class="sec" style="margin-top:20px">The property</div>
-    <label class="label">Strata</label>
-    <div class="grid2">
-      <input class="input" type="number" inputmode="numeric" id="sc-strata" value="${d.strata ?? 0}">
-      <select class="select" id="sc-sfreq">
-        ${[['quarter','per quarter'],['month','per month'],['year','per year']].map(([v,l]) =>
-          `<option value="${v}" ${d.strataFreq===v?'selected':''}>${l}</option>`).join('')}
-      </select>
-    </div>
-    <div class="grid2" style="margin-top:12px">
-      ${numField('sc-council','Council rates / yr', d.council)}
-      ${numField('sc-ins','Building insurance / yr', d.insurance)}
-      ${numField('sc-contents','Contents insurance / yr', d.contents)}
-      ${numField('sc-maint','Maintenance / yr', d.maintenance)}
-    </div>
-    <div class="tiny muted" style="margin-top:8px;line-height:1.55">
-      In a strata apartment the building is usually insured by the body corporate, so leave building
-      insurance at 0 and keep contents. Maintenance of about 1% of the property value a year is the
-      usual rule of thumb.
-    </div>
-
-    <div class="sec" style="margin-top:20px">Running it</div>
-    <label class="label">Electricity, gas and water are billed</label>
-    <select class="select" id="sc-ufreq">
-      ${[['quarter','per quarter'],['month','per month'],['year','per year']].map(([v,l]) =>
-        `<option value="${v}" ${(d.utilFreq||'quarter')===v?'selected':''}>${l}</option>`).join('')}
-    </select>
-    <div class="grid2" style="margin-top:12px">
-      ${numField('sc-elec','Electricity', d.electricity)}
-      ${numField('sc-gas','Gas', d.gas)}
-      ${numField('sc-water','Water', d.water)}
-      ${numField('sc-net','Internet / month', d.internet)}
-    </div>
-    <div class="tiny muted" style="margin-top:8px">
-      Internet is billed monthly; the other three follow the setting above.
-    </div>
-
-    <div class="sec" style="margin-top:20px">What stops when you buy</div>
-    <div class="tiny muted" style="margin:-4px 0 10px;line-height:1.55">
-      Tick anything you pay now that this property replaces — rent especially, and any utilities
-      you've entered above. Without this you're charged twice and every scenario looks unaffordable.
-    </div>
-    ${store.get().recurring.length ? `<div class="chips">
-      ${store.get().recurring.map(r => `<button class="chip ${(d.replaces||[]).includes(r.id)?'on':''}"
-        data-act="repl" data-v="${r.id}">${esc(r.name)} · ${money(toMonthly(r.amount,r.freq))}</button>`).join('')}
-    </div>` : `<div class="tiny muted">No fixed costs added yet — add them on the Fixed tab first.</div>`}
-
-    <button class="btn btn-primary block" style="margin-top:20px" data-act="save">${isNew?'Create':'Save'}</button>
-    <button class="btn btn-ghost block" data-act="close">Cancel</button>
-  `);
-
-  let ptype = d.propertyType;
-  const replaces = new Set(d.replaces || []);
-  bindActions(document.querySelector('.sheet'), {
-    ptype: (dd, el) => {
-      ptype = dd.v;
-      el.parentElement.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === el));
-    },
-    repl: (dd, el) => {
-      replaces.has(dd.v) ? replaces.delete(dd.v) : replaces.add(dd.v);
-      el.classList.toggle('on', replaces.has(dd.v));
-    },
-    save: () => {
-      const name = sheetVal('sc-name').trim();
-      if (!name){ toast('Give it a name'); return; }
-      const obj = {
-        id: sc?.id || uid(), name,
-        suburb: sheetVal('sc-suburb').trim(),
-        state: sheetVal('sc-state'), propertyType: ptype,
-        price: sheetNum('sc-price'), deposit: sheetNum('sc-dep'), gift: sheetNum('sc-gift'),
-        rate: sheetNum('sc-rate', 6), years: sheetNum('sc-years', 30),
-        firstHome: document.getElementById('sc-fh').checked,
-        ownerOccupier: document.getElementById('sc-oo').checked,
-        legal: sheetNum('sc-legal'), inspection: sheetNum('sc-insp'),
-        loanFee: sheetNum('sc-loanfee'), moving: sheetNum('sc-moving'),
-        transferFee: sheetNum('sc-transfer'), mortgageReg: sheetNum('sc-mortreg'),
-        strata: sheetNum('sc-strata'), strataFreq: sheetVal('sc-sfreq'),
-        council: sheetNum('sc-council'), councilFreq: 'year',
-        insurance: sheetNum('sc-ins'), contents: sheetNum('sc-contents'),
-        maintenance: sheetNum('sc-maint'),
-        utilFreq: sheetVal('sc-ufreq'),
-        electricity: sheetNum('sc-elec'), gas: sheetNum('sc-gas'),
-        water: sheetNum('sc-water'), internet: sheetNum('sc-net'),
-        replaces: [...replaces],
-        // A price or status change invalidates any looked-up duty.
-        dutyOverride: (sc && sc.price === sheetNum('sc-price')
-                        && sc.firstHome === document.getElementById('sc-fh').checked)
-                      ? sc.dutyOverride : null,
-        dutyNote: sc?.dutyNote, dutySource: sc?.dutySource,
-      };
-      store.update(s => {
-        const i = s.scenarios.findIndex(x => x.id === obj.id);
-        if (i >= 0) s.scenarios[i] = obj; else s.scenarios.push(obj);
-      });
-      closeSheet(); toast(isNew ? 'Scenario added' : 'Saved'); render();
-    },
-    close: closeSheet,
-  });
-}
-
 /* ---------------- income / fixed / goal editors ---------------- */
 const freqOptions = (sel, withQuarter, withOnce) =>
   [['week','Weekly'],['fortnight','Fortnightly'],['month','Monthly'],
@@ -1004,7 +471,7 @@ function editIncome(inc){
       <div><label class="label">How often</label>
         <select class="select" id="i-freq">${freqOptions(d.freq)}</select></div>
     </div>
-    <label class="label" style="margin-top:12px">Next pay day <span class="muted" style="font-weight:400">(optional, puts pay days in the bills forecast)</span></label>
+    <label class="label" style="margin-top:12px">Next pay day <span class="muted" style="font-weight:400">(optional, lands it on the day in the Up projection)</span></label>
     <input class="input" type="date" id="i-next" value="${esc(d.next || '')}">
     <label class="label" style="margin-top:16px">Lands in</label>
     <div class="chips">${bankChips(d.bank,'bank')}</div>
@@ -1033,12 +500,12 @@ function editIncome(inc){
   });
 }
 
-function editFixed(r, preset){
+function editFixed(r){
   const isNew = !r;
   const s0 = store.get();
-  const d = r || { name:'', amount:0, freq:'month', kind:'need', category:s0.categories[0], bank:s0.banks[0], ...(preset || {}) };
+  const d = r || { name:'', amount:0, freq:'month', kind:'need', category:s0.categories[0], bank:s0.banks[0] };
   openSheet(`
-    <h2>${isNew ? (d.next !== undefined ? 'Add a bill' : 'Add fixed cost') : 'Edit fixed cost'}</h2>
+    <h2>${isNew ? 'Add fixed cost' : 'Edit fixed cost'}</h2>
     <p class="sub">Anything that leaves your account without you deciding each time.</p>
     <label class="label">What is it</label>
     <input class="input" id="f-name" value="${esc(d.name)}" placeholder="Rent, gym, Spotify…">
@@ -1048,7 +515,7 @@ function editFixed(r, preset){
       <div><label class="label">How often</label>
         <select class="select" id="f-freq">${freqOptions(d.freq, true, true)}</select></div>
     </div>
-    <label class="label" style="margin-top:12px">Next due <span class="muted" style="font-weight:400">(puts it in the bills forecast)</span></label>
+    <label class="label" style="margin-top:12px">Next due <span class="muted" style="font-weight:400">(optional, lands it on the day in the Up projection)</span></label>
     <input class="input" type="date" id="f-next" value="${esc(d.next || '')}">
 
     <label class="label" style="margin-top:16px">Category</label>
@@ -1101,7 +568,7 @@ function editGoal(g){
     <h2>${isNew ? 'New goal' : 'Edit goal'}</h2>
     <p class="sub">Where your leftover money should go, and how much each month.</p>
     <label class="label">Goal</label>
-    <input class="input" id="g-name" value="${esc(d.name)}" placeholder="House deposit, emergency buffer…">
+    <input class="input" id="g-name" value="${esc(d.name)}" placeholder="Emergency buffer, holiday, renovation…">
     <div class="grid2" style="margin-top:12px">
       <div><label class="label">Target</label>
         <input class="input" type="number" inputmode="numeric" id="g-target" value="${d.target||''}"></div>
@@ -1196,14 +663,10 @@ function bind(){
     addincome: () => editIncome(null),
     editincome: d => editIncome(store.get().incomes.find(x => x.id === d.id)),
     addfixed: () => editFixed(null),
-    addbill: () => editFixed(null, { freq:'year', next:'' }),
-    setbal: openBalance,
-    gobills: () => { tab = 'bills'; render(); },
+    upsave: saveBalance,
     editfixed: d => editFixed(store.get().recurring.find(x => x.id === d.id)),
     addgoal: () => editGoal(null),
     editgoal: d => editGoal(store.get().goals.find(x => x.id === d.id)),
     gotogoals: () => { tab = 'goals'; render(); },
-    addsc: () => editScenario(null),
-    opensc: d => openScenario(d.id),
   });
 }

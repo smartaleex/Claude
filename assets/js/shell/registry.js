@@ -23,7 +23,7 @@ export const APPS = {
   forge:   { id:'forge',   name:'Training', icon:'training', mod:forge,   blurb:'The swimmer build' },
   clear:   { id:'clear',   name:'Nicotine', icon:'nicotine', mod:clear,   blurb:'The taper' },
   shout:   { id:'shout',   name:'People',   icon:'people',   mod:shout,   blurb:'Mates and plans' },
-  ledger:  { id:'ledger',  name:'Money',    icon:'money',    mod:ledger,  blurb:'Budget and the house' },
+  ledger:  { id:'ledger',  name:'Money',    icon:'money',    mod:ledger,  blurb:'Budget and the Up balance' },
   vale:    { id:'vale',    name:'Spanish',  icon:'spanish',  mod:vale,    blurb:'From rusty to fluent' },
   cryptic: { id:'cryptic', name:'Cryptic',  icon:'puzzle',   mod:cryptic, blurb:'One clue a day' },
   links:   { id:'links',   name:'Links',    icon:'links',    mod:links,   blurb:'Four groups of four' },

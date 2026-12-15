@@ -112,3 +112,36 @@ export function weeklyReserve(bills){
   const per = { year: 1 / 52, quarter: 4 / 52 };
   return bills.reduce((n, b) => n + (per[b.freq] ? b.amount * per[b.freq] : 0), 0);
 }
+
+/* ---------------- what is in Up, against the Up bills ----------------
+   No income: the question is whether the money already in the account
+   covers the bills that will come out of it. Bills with a due date land
+   on their day (the yearly car bills); ones without a date are spread
+   evenly (a monthly bill counts about once in any 30 days). */
+const PER_YEAR = { week: 52, fortnight: 26, month: 12, quarter: 4, year: 1, once: 0 };
+const dated = it => /^\d{4}-\d{2}-\d{2}$/.test(it?.next || '');
+
+export function benchmark({ balance, bills = [], today, windows = [30, 91, 365] }){
+  if (!balance) return null;
+  const live = bills.filter(b => b.amount > 0);
+  const perDay = live.filter(b => !dated(b)).reduce((n, b) => n + b.amount * (PER_YEAR[b.freq] ?? 12), 0) / 365;
+  const end = addDays(today, Math.max(...windows));
+  const f = forecast({ balance, bills: live.filter(dated), today, days: daysFrom(today, end) });
+  // Dated bills since the balance was entered have come out; the rest is on you to update.
+  const since = f.past.reduce((n, e) => n - e.amount, 0);
+  const start = balance.amount - since;
+  const dueBy = date => f.ahead.filter(e => e.date <= date).reduce((n, e) => n - e.amount, 0) + perDay * daysFrom(today, date);
+  const rows = windows.map(days => { const date = addDays(today, days); const due = dueBy(date); return { days, date, due, left: start - due }; });
+  const ahead = f.ahead.map(e => ({ ...e, left: start - dueBy(e.date) }));
+  // When the money runs out, if it does. Bills only ever take money out, so what is
+  // left only goes down: the first short day can be found by halving.
+  let short = null;
+  const span = daysFrom(today, end);
+  if (start - dueBy(end) < 0){
+    let lo = 0, hi = span;
+    while (lo < hi){ const mid = (lo + hi) >> 1; if (start - dueBy(addDays(today, mid)) < 0) hi = mid; else lo = mid + 1; }
+    const date = addDays(today, lo), bill = ahead.find(e => e.date === date);
+    short = { date, left: start - dueBy(date), id: bill?.id || null, name: bill ? bill.name : 'your regular bills' };
+  }
+  return { start, since, sincePaid: f.past, rows, ahead, short, perDay };
+}
