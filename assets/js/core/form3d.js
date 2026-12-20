@@ -12,7 +12,7 @@
    shows the flat diagram.
    ============================================================ */
 
-import { frame3d, gear3d, isFront, worked, repT } from './pose3d.js';
+import { frame3d, gear3d, isFront, repT, MUSCLES } from './pose3d.js';
 import { formOf, POSES } from './form.js';
 
 let THREE = null;
@@ -131,33 +131,64 @@ export async function mountForm3D(el, name){
     new THREE.MeshStandardMaterial({ color: pal.floor, roughness: 1, transparent: true, alphaMap: new THREE.CanvasTexture(fade), depthWrite: false }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 
-  const skin = new THREE.MeshStandardMaterial({ color: pal.body, roughness: 0.55, metalness: 0.02 });
-  const jointMat = new THREE.MeshStandardMaterial({ color: pal.joint, roughness: 0.6 });
-  const hot = new THREE.MeshStandardMaterial({ color: pal.accent, roughness: 0.45, emissive: pal.accent, emissiveIntensity: 0.18 });
+  // ---- materials: an anatomy-class figure. Muscle in a deep red with fibres running
+  // along it, tendons and joints pale, and the muscles the movement works lit bright
+  // red, glowing harder as the rep is lifted.
+  const fibre = document.createElement('canvas'); fibre.width = 256; fibre.height = 16;
+  const fc = fibre.getContext('2d');
+  for (let x = 0; x < 256; x++){ const v = 200 + Math.round(40 * Math.sin(x * 1.7) * Math.sin(x * 0.23) + 15 * Math.random()); fc.fillStyle = `rgb(${v},${v},${v})`; fc.fillRect(x, 0, 1, 16); }
+  const fibreTex = new THREE.CanvasTexture(fibre); fibreTex.wrapS = fibreTex.wrapT = THREE.RepeatWrapping; fibreTex.repeat.set(3, 1);
+  const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color: new THREE.Color(color), roughness: 0.48, metalness: 0.02, ...o });
+  // The muscles at rest are a muted rose, so the ones working stand out in full red.
+  const deep = M(pal.dark ? '#7d5a55' : '#a7817a');
+  const muscle = M(pal.dark ? '#94706a' : '#c09a91', { map: fibreTex, bumpMap: fibreTex, bumpScale: 0.6 });
+  const warm = M('#d0705c', { map: fibreTex, bumpMap: fibreTex, bumpScale: 0.6, emissive: new THREE.Color('#c8442c'), emissiveIntensity: 0.1 });
+  const hot = M('#e02a17', { map: fibreTex, bumpMap: fibreTex, bumpScale: 0.6, emissive: new THREE.Color('#ff2a10'), emissiveIntensity: 0.3 });
+  const tendon = M(pal.dark ? '#cdbfa9' : '#eadcc6', { roughness: 0.62 });
   const metal = new THREE.MeshStandardMaterial({ color: pal.metal, roughness: 0.32, metalness: 0.7 });
   const padMat = new THREE.MeshStandardMaterial({ color: pal.pad, roughness: 0.8 });
   const cableMat = new THREE.MeshStandardMaterial({ color: pal.accent, roughness: 0.5 });
-  const work = worked(key);
+  const [primary = [], secondary = []] = MUSCLES[key] || [];
+  const matFor = name => primary.includes(name) ? hot : secondary.includes(name) ? warm : muscle;
 
-  // ---- the body
+  // ---- the body: deep tissue along each bone, then the muscles on top of it
   const parts = {
-    upper: limb(scene, skin, 0.047, 0.041), fore: limb(scene, skin, 0.04, 0.032),
-    upper2: limb(scene, skin, 0.047, 0.041), fore2: limb(scene, skin, 0.04, 0.032),
-    thigh: limb(scene, skin, 0.075, 0.056), shin: limb(scene, skin, 0.054, 0.04),
-    thigh2: limb(scene, skin, 0.075, 0.056), shin2: limb(scene, skin, 0.054, 0.04),
-    neck: limb(scene, skin, 0.045, 0.045),
-    chest: oval(scene, skin, 0.17, 0.2, 0.11), belly: oval(scene, skin, 0.14, 0.15, 0.1), pelvis: oval(scene, skin, 0.15, 0.1, 0.1),
-    head: oval(scene, skin, 0.085, 0.105, 0.095),
-    delt: oval(scene, jointMat, 0.06, 0.06, 0.06), delt2: oval(scene, jointMat, 0.06, 0.06, 0.06),
-    hand: oval(scene, skin, 0.042, 0.05, 0.03), hand2: oval(scene, skin, 0.042, 0.05, 0.03),
-    foot: oval(scene, skin, 0.05, 0.035, 0.11), foot2: oval(scene, skin, 0.05, 0.035, 0.11),
+    upper: limb(scene, deep, 0.036, 0.03), fore: limb(scene, deep, 0.03, 0.022),
+    upper2: limb(scene, deep, 0.036, 0.03), fore2: limb(scene, deep, 0.03, 0.022),
+    thigh: limb(scene, deep, 0.06, 0.042), shin: limb(scene, deep, 0.04, 0.03),
+    thigh2: limb(scene, deep, 0.06, 0.042), shin2: limb(scene, deep, 0.04, 0.03),
+    neck: limb(scene, muscle, 0.045, 0.04),
+    chest: oval(scene, deep, 0.15, 0.19, 0.1), belly: oval(scene, deep, 0.125, 0.15, 0.085), pelvis: oval(scene, deep, 0.14, 0.095, 0.095),
+    head: oval(scene, tendon, 0.083, 0.105, 0.095),
+    hand: oval(scene, tendon, 0.04, 0.05, 0.022), hand2: oval(scene, tendon, 0.04, 0.05, 0.022),
+    foot: oval(scene, tendon, 0.045, 0.03, 0.115), foot2: oval(scene, tendon, 0.045, 0.03, 0.115),
   };
-  if (work.has('arm')) for (const k of ['upper', 'upper2']) parts[k].material(hot);
-  if (work.has('thigh')) for (const k of ['thigh', 'thigh2']) parts[k].material(hot);
-  if (work.has('shin')) for (const k of ['shin', 'shin2']) parts[k].material(hot);
-  if (work.has('torso')) for (const k of ['chest', 'belly']) parts[k].material(hot);
-  if (work.has('pelvis')) parts.pelvis.material(hot);
-  if (work.has('shoulder')) for (const k of ['delt', 'delt2']) parts[k].material(hot);
+  const knees = [0, 1].map(() => oval(scene, tendon, 0.04, 0.045, 0.04));
+  const elbows = [0, 1].map(() => oval(scene, tendon, 0.03, 0.03, 0.03));
+  // one oval per muscle belly; [name, radii across, along (fraction of the bone), depth]
+  const belly = (name, rx, ry, rz) => ({ m: oval(scene, matFor(name), rx, ry, rz), name });
+  const mus = {
+    pec: [belly('pecs', 0.085, 0.07, 0.034), belly('pecs', 0.085, 0.07, 0.034)],
+    abs: [0, 1, 2, 3, 4, 5].map(() => belly('abs', 0.032, 0.036, 0.018)),
+    obl: [belly('obliques', 0.04, 0.085, 0.055), belly('obliques', 0.04, 0.085, 0.055)],
+    lat: [belly('lats', 0.06, 0.135, 0.04), belly('lats', 0.06, 0.135, 0.04)],
+    trap: [belly('traps', 0.13, 0.06, 0.04)],
+    low: [belly('lowerback', 0.03, 0.1, 0.03), belly('lowerback', 0.03, 0.1, 0.03)],
+    glute: [belly('glutes', 0.075, 0.08, 0.06), belly('glutes', 0.075, 0.08, 0.06)],
+    delt: [0, 1].map(() => ({ front: belly('frontdelts', 0.04, 0.055, 0.035), side: belly('delts', 0.045, 0.06, 0.04), rear: belly('reardelts', 0.04, 0.055, 0.035) })),
+    bic: [belly('biceps', 0.032, 1, 0.034), belly('biceps', 0.032, 1, 0.034)],
+    tri: [belly('triceps', 0.036, 1, 0.036), belly('triceps', 0.036, 1, 0.036)],
+    flex: [belly('forearms', 0.028, 1, 0.026), belly('forearms', 0.028, 1, 0.026)],
+    ext: [belly('forearms', 0.026, 1, 0.024), belly('forearms', 0.026, 1, 0.024)],
+    quad: [belly('quads', 0.052, 1, 0.048), belly('quads', 0.052, 1, 0.048)],
+    vmo: [belly('quads', 0.034, 0.07, 0.034), belly('quads', 0.034, 0.07, 0.034)],
+    ham: [belly('hamstrings', 0.046, 1, 0.044), belly('hamstrings', 0.046, 1, 0.044)],
+    add: [belly('quads', 0.035, 1, 0.035), belly('quads', 0.035, 1, 0.035)],
+    calf: [0, 1].map(() => [belly('calves', 0.026, 1, 0.034), belly('calves', 0.026, 1, 0.034)]),
+    tib: [belly('calves', 0.018, 1, 0.018), belly('calves', 0.018, 1, 0.018)],
+  };
+  mus.add.forEach(x => x.m.material(muscle));       // adductors: never the target here
+  mus.tib.forEach(x => x.m.material(muscle));
 
   // ---- the gear
   const G = gear3d(key), front = isFront(key);
@@ -205,44 +236,102 @@ export async function mountForm3D(el, name){
   if (P.pad){ roller = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.42, 20), padMat); roller.rotation.x = Math.PI / 2; roller.castShadow = true; scene.add(roller); }
 
   // ---- placing a frame
+  const perp = (v, axis) => v.clone().addScaledVector(axis, -v.dot(axis));
+  /* A muscle on a bone: `at` along it (0 at a, 1 at b), pushed toward `side` by `off`,
+     its length a fraction `frac` of the bone. */
+  const onBone = (o, a, b, at, side, off, frac = null) => {
+    const A = V(a), B = V(b), axis = B.clone().sub(A), len = axis.length(); axis.normalize();
+    const c = A.clone().addScaledVector(axis, len * at).addScaledVector(side, off);
+    o.m.set(c, axis, new THREE.Vector3().crossVectors(axis, side), 1, frac == null ? 1 : len * frac);
+  };
+  // The side a limb bends toward (the biceps side of the upper arm, the calf side of the shin), or a fallback.
+  const bendSide = (a, b, c, fallback) => {
+    const axis = V(b).sub(V(a)).normalize();
+    const p = perp(V(c).sub(V(b)), axis);
+    if (p.length() < 0.04) return perp(fallback, axis).normalize();
+    return p.normalize();
+  };
+
   const place = t => {
     const J = frame3d(key, t);
     const shC = V(J.sh).add(V(J.sh2)).multiplyScalar(0.5);
-    const hpC = V(J.hp).add(V(J.hp2 || [J.hp[0], J.hp[1], -J.hp[2]])).multiplyScalar(0.5);
-    if (front){ hpC.set(J.hp[0], J.hp[1], 0); }
+    const hpC = front ? new THREE.Vector3(J.hp[0], J.hp[1], 0) : V(J.hp).add(V(J.hp2)).multiplyScalar(0.5);
     const up = shC.clone().sub(hpC), across = V(J.sh).sub(V(J.sh2));
     if (across.lengthSq() < 1e-6) across.set(0, 0, 1);
-    const torsoLen = up.length();
+    const torsoLen = up.length(), u = up.clone().normalize();
+    const ac = perp(across, u).normalize();
+    // forward: the way the chest faces (side view: +x; front view: toward the viewer)
+    const fwd = front ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3().crossVectors(u, ac).normalize();
     parts.chest.set(shC.clone().addScaledVector(up, -0.32), up, across, 1, torsoLen / 0.52);
     parts.belly.set(hpC.clone().addScaledVector(up, 0.38), up, across, 1, torsoLen / 0.6);
     parts.pelvis.set(hpC.clone().addScaledVector(up, 0.06), up, across);
     const headUp = V(J.hd).sub(shC);
     parts.neck.set(shC.clone().addScaledVector(up, -0.02).toArray(), shC.clone().addScaledVector(headUp, 0.55).toArray());
     parts.head.set(V(J.hd), headUp, across);
-    const sh = V(J.sh).addScaledVector(up, -0.06 / Math.max(0.2, torsoLen)), sh2 = V(J.sh2).addScaledVector(up, -0.06 / Math.max(0.2, torsoLen));
-    parts.delt.set(sh, up, across); parts.delt2.set(sh2, up, across);
+
+    // torso muscles, in the torso's own frame
+    const at = (fy, fx, fz) => shC.clone().addScaledVector(u, -fy * torsoLen).addScaledVector(ac, fx).addScaledVector(fwd, fz);
+    mus.pec.forEach((o, i) => o.m.set(at(0.2, i ? -0.075 : 0.075, 0.085), up, across));
+    mus.abs.forEach((o, i) => o.m.set(at(0.5 + Math.floor(i / 2) * 0.13, i % 2 ? -0.034 : 0.034, 0.078), up, across));
+    mus.obl.forEach((o, i) => o.m.set(at(0.68, i ? -0.11 : 0.11, 0.025), up, across));
+    mus.lat.forEach((o, i) => o.m.set(at(0.38, i ? -0.1 : 0.1, -0.06), up.clone().addScaledVector(ac, i ? 0.25 : -0.25), across));
+    mus.trap[0].m.set(at(0.02, 0, -0.045), up, across);
+    mus.low.forEach((o, i) => o.m.set(at(0.78, i ? -0.035 : 0.035, -0.07), up, across));
+    mus.glute.forEach((o, i) => o.m.set(hpC.clone().addScaledVector(u, -0.02).addScaledVector(ac, i ? -0.075 : 0.075).addScaledVector(fwd, -0.075), up, across));
+
+    // arms
+    const sh = V(J.sh).addScaledVector(u, -0.03), sh2 = V(J.sh2).addScaledVector(u, -0.03);
     parts.upper.set(sh.toArray(), J.el); parts.fore.set(J.el, J.ha);
     parts.upper2.set(sh2.toArray(), J.el2); parts.fore2.set(J.el2, J.ha2);
+    [[sh, J.el, J.ha, 0], [sh2, J.el2, J.ha2, 1]].forEach(([s0, e, h, i]) => {
+      const front1 = bendSide(s0.toArray(), e, h, fwd);                    // biceps side
+      onBone(mus.bic[i], s0.toArray(), e, 0.55, front1, 0.026, 0.42);
+      onBone(mus.tri[i], s0.toArray(), e, 0.42, front1, -0.03, 0.46);
+      const ff = bendSide(e, h, s0.toArray(), front1.clone().negate()).negate(); // forearm flexors face the biceps
+      onBone(mus.flex[i], e, h, 0.3, ff, 0.018, 0.36);
+      onBone(mus.ext[i], e, h, 0.3, ff, -0.018, 0.36);
+      elbows[i].set(V(e), V(e).sub(s0), across);
+      const d = mus.delt[i], out = s0.clone().sub(shC); out.y = 0; out.normalize();
+      d.side.m.set(s0.clone().addScaledVector(out, 0.035).addScaledVector(u, -0.01), V(e).sub(s0), across);
+      d.front.m.set(s0.clone().addScaledVector(fwd, 0.035).addScaledVector(out, 0.012), V(e).sub(s0), across);
+      d.rear.m.set(s0.clone().addScaledVector(fwd, -0.035).addScaledVector(out, 0.012), V(e).sub(s0), across);
+    });
+
+    // legs
     const hpL = front ? new THREE.Vector3(J.kn[0] * 0.6 + hpC.x * 0.4, hpC.y, 0) : V(J.hp);
     const hpR = front ? new THREE.Vector3(J.kn2[0] * 0.6 + hpC.x * 0.4, hpC.y, 0) : V(J.hp2);
     parts.thigh.set(hpL.toArray(), J.kn); parts.shin.set(J.kn, J.an);
     parts.thigh2.set(hpR.toArray(), J.kn2); parts.shin2.set(J.kn2, J.an2);
-    const fwd = new THREE.Vector3().crossVectors(across, up).normalize();
-    if (front) fwd.set(0, 0, 1);
     const flat = fwd.clone(); flat.y = 0; if (flat.lengthSq() < 1e-4) flat.set(1, 0, 0); flat.normalize();
-    for (const [f, a, k] of [[parts.foot, J.an, J.kn], [parts.foot2, J.an2, J.kn2]]){
-      const shin = V(a).sub(V(k)).normalize();
-      // feet point along the body's forward, flat to the floor when standing
-      f.set(V(a).addScaledVector(flat, 0.06).add(new THREE.Vector3(0, -0.01, 0)), shin.clone().negate().lerp(UP(), 0.3), flat.clone().cross(UP()));
-    }
+    [[hpL, J.kn, J.an, 0, parts.foot], [hpR, J.kn2, J.an2, 1, parts.foot2]].forEach(([h, k, an, i, foot]) => {
+      const hamSide = bendSide(h.toArray(), k, an, fwd.clone().negate());  // the knee folds the shin toward the hamstrings
+      const quadSide = hamSide.clone().negate();
+      onBone(mus.quad[i], h.toArray(), k, 0.47, quadSide, 0.03, 0.46);
+      onBone(mus.vmo[i], h.toArray(), k, 0.82, quadSide.clone().add(ac.clone().multiplyScalar(i ? 0.7 : -0.7)).normalize(), 0.035);
+      onBone(mus.ham[i], h.toArray(), k, 0.5, hamSide, 0.03, 0.42);
+      onBone(mus.add[i], h.toArray(), k, 0.32, ac.clone().multiplyScalar(i ? 1 : -1), 0.03, 0.32);
+      knees[i].set(V(k), V(k).sub(h), across);
+      // the calf is on the back of the shin: away from where the foot points
+      const back = perp(flat.clone().negate(), V(an).sub(V(k)).normalize()).normalize();
+      const sideV = new THREE.Vector3().crossVectors(V(an).sub(V(k)).normalize(), back);
+      mus.calf[i].forEach((o, j) => onBone(o, k, an, 0.3, back.clone().addScaledVector(sideV, j ? 0.6 : -0.6).normalize(), 0.03, 0.26));
+      onBone(mus.tib[i], k, an, 0.42, back.clone().negate(), 0.024, 0.34);
+      // feet: flat to the floor when standing, toes the way the body faces, heel just behind the ankle
+      const shinDir = V(an).sub(V(k)).normalize();
+      foot.set(V(an).addScaledVector(flat, 0.055).add(new THREE.Vector3(0, -0.018, 0)), shinDir.clone().negate().lerp(UP(), 0.55),
+        new THREE.Vector3().crossVectors(flat, UP()));
+    });
+
     const fore = V(J.ha).sub(V(J.el)), fore2 = V(J.ha2).sub(V(J.el2));
-    parts.hand.set(V(J.ha).addScaledVector(fore.normalize(), 0.035), fore, across);
-    parts.hand2.set(V(J.ha2).addScaledVector(fore2.normalize(), 0.035), fore2, across);
-    bells.forEach((g, i) => g.position.copy(V(i ? J.ha2 : J.ha)).addScaledVector(i ? fore2 : fore, 0.035));
+    parts.hand.set(V(J.ha).addScaledVector(fore.clone().normalize(), 0.035), fore, across);
+    parts.hand2.set(V(J.ha2).addScaledVector(fore2.clone().normalize(), 0.035), fore2, across);
+    bells.forEach((g, i) => g.position.copy(V(i ? J.ha2 : J.ha)).addScaledVector((i ? fore2 : fore).clone().normalize(), 0.035));
     cables.forEach((c, i) => c.set(G.anchors[i], i ? J.ha2 : J.ha));
     if (sled){ sled.position.copy(V(J.an)).addScaledVector(V(J.an).sub(V(J.kn)).normalize(), 0.05); sled.position.z = 0;
       sled.rotation.z = Math.atan2(J.an[1] - J.kn[1], J.an[0] - J.kn[0]); }
     if (roller){ roller.position.set(J.an[0] + 0.02, J.an[1] + 0.05, 0); }
+    // the working muscle glows harder as the weight goes up
+    hot.emissiveIntensity = 0.2 + 0.45 * t;
     return J;
   };
 
@@ -303,7 +392,8 @@ export async function mountForm3D(el, name){
     alive = false;
     cancelAnimationFrame(raf); ro.disconnect();
     scene.traverse(o => { o.geometry?.dispose?.(); });
-    for (const m of [skin, jointMat, hot, metal, padMat, cableMat, floor.material]) m.dispose();
+    for (const m of [deep, muscle, warm, hot, tendon, metal, padMat, cableMat, floor.material]) m.dispose();
+    fibreTex.dispose();
     renderer.dispose();
     renderer.forceContextLoss?.();
     cvs.remove();

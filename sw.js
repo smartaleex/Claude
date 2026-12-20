@@ -8,7 +8,7 @@
    bump assets/js/core/version.js to match (a test checks).
    ============================================================ */
 
-const CACHE = 'alexhq-v61';
+const CACHE = 'alexhq-v62';
 
 const SHELL = [
   './assets/css/fonts.css',

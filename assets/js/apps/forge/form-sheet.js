@@ -6,6 +6,7 @@
 
 import { esc, openSheet, closeSheet, bindActions } from '../../core/ui.js';
 import { formSVG, animateForm, stopForm } from '../../core/form.js';
+import { worksLine } from '../../core/pose3d.js';
 import { factsFor } from '../../core/library.js';
 import { swapsFor } from '../../data/swaps.js';
 import { openSwap } from './swap.js';
@@ -43,6 +44,8 @@ export function openForm(name, orig, dk){
     if (!f) { document.getElementById('form-cap').textContent = 'Faint figure: start of the rep. Solid: where it finishes.'; return; }
     if (!stage.isConnected){ f.stop(); return; }
     fig = f; stopForm(); flat?.remove();
+    const works = worksLine(f.key);
+    document.getElementById('form-cap').innerHTML = `${works ? `<b style="color:#d4321f">Red</b>: ${esc(works)}. ` : ''}Drag to turn it.`;
   }).catch(() => {});
 
   bindActions(document.querySelector('.sheet'), {

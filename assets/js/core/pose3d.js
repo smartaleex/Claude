@@ -117,19 +117,38 @@ export function gear3d(key){
   return { boards, bars, anchors };
 }
 
-/* Where the working muscle is, by bone, for the highlight. */
-const ARMS = [['sh', 'el'], ['sh2', 'el2']], FORE = [['el', 'ha'], ['el2', 'ha2']];
-const THIGH = [['hp', 'kn'], ['hp2', 'kn2']], SHIN = [['kn', 'an'], ['kn2', 'an2']];
-export const WORKS = {
-  squat:['thigh'], legpress:['thigh'], legext:['thigh'], lunge:['thigh'], legcurl:['thigh'], hinge:['thigh', 'torso'], thrust:['thigh', 'pelvis'],
-  calf:['shin'], curl:['arm'], bayesian:['arm'], pushdown:['arm'], skull:['arm'], ohext:['arm'],
-  flatpress:['torso', 'arm'], inclinepress:['torso', 'arm'], pushup:['torso', 'arm'], dip:['torso', 'arm'], fly:['torso'],
-  row:['torso'], pulldown:['torso'], pullup:['torso'], pullover:['torso'], shrug:['torso'],
-  lateral:['shoulder'], frontraise:['shoulder'], rearfly:['shoulder'], facepull:['shoulder'], ohp:['shoulder', 'arm'], wallslide:['shoulder'],
-  crunch:['torso'], legraise:['torso', 'pelvis'], hang:['torso'], antirot:['torso'], abwheel:['torso'], deadbug:['torso', 'pelvis'],
+/* The muscles each movement works: [primary, secondary], by the names the
+   anatomy model uses (core/form3d.js), and the words shown under it. */
+export const MUSCLES = {
+  curl:[['biceps'], ['forearms']], bayesian:[['biceps'], ['forearms']],
+  pushdown:[['triceps'], []], skull:[['triceps'], []], ohext:[['triceps'], []],
+  flatpress:[['pecs'], ['triceps', 'frontdelts']], inclinepress:[['pecs', 'frontdelts'], ['triceps']],
+  pushup:[['pecs'], ['triceps', 'frontdelts', 'abs']], dip:[['pecs', 'triceps'], ['frontdelts']], fly:[['pecs'], ['frontdelts']],
+  ohp:[['delts'], ['triceps', 'traps']], lateral:[['delts'], ['traps']], frontraise:[['frontdelts'], ['delts']],
+  rearfly:[['reardelts'], ['traps']], facepull:[['reardelts', 'traps'], ['delts']], shrug:[['traps'], ['forearms']],
+  wallslide:[['traps', 'delts'], []],
+  row:[['lats', 'traps'], ['biceps', 'reardelts']], pulldown:[['lats'], ['biceps']], pullup:[['lats'], ['biceps', 'forearms']],
+  pullover:[['lats'], ['triceps']], hang:[['lats', 'forearms'], []],
+  squat:[['quads', 'glutes'], ['hamstrings']], legpress:[['quads', 'glutes'], []], lunge:[['quads', 'glutes'], ['hamstrings']],
+  legext:[['quads'], []], legcurl:[['hamstrings'], ['calves']], hinge:[['hamstrings', 'glutes'], ['lowerback']],
+  thrust:[['glutes'], ['hamstrings']], calf:[['calves'], []],
+  crunch:[['abs'], ['obliques']], legraise:[['abs'], ['obliques']], abwheel:[['abs'], ['obliques', 'lats']],
+  deadbug:[['abs'], ['obliques']], antirot:[['obliques'], ['abs']],
 };
-export const worked = key => new Set(WORKS[key] || []);
-export const BONE_PART = { arm: ARMS, fore: FORE, thigh: THIGH, shin: SHIN };
+export const MUSCLE_WORDS = {
+  biceps:'biceps', triceps:'triceps', forearms:'forearms', pecs:'chest', frontdelts:'front delts', delts:'side delts',
+  reardelts:'rear delts', traps:'traps', lats:'lats', abs:'abs', obliques:'obliques', lowerback:'lower back',
+  quads:'quads', hamstrings:'hamstrings', glutes:'glutes', calves:'calves',
+};
+/** "biceps, with forearms" for the line under the figure. */
+export function worksLine(key){
+  const [a = [], b = []] = MUSCLES[key] || [];
+  const w = x => x.map(k => MUSCLE_WORDS[k]).join(' and ');
+  return a.length ? `${w(a)}${b.length ? `, helped by ${w(b)}` : ''}` : '';
+}
+// Older name, kept for the tests and anything still asking by body part.
+export const WORKS = Object.fromEntries(Object.entries(MUSCLES).map(([k, [a]]) => [k, a]));
+export const worked = key => new Set((MUSCLES[key] || [[]])[0]);
 
 /* The rep's timing, in seconds: up, squeeze, down, pause. */
 export const TEMPO = [1.0, 0.35, 1.7, 0.45];
