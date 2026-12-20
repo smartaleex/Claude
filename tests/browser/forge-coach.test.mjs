@@ -28,9 +28,9 @@ ok((t.match(/0\/4 sets/g) || []).length === 2 && (t.match(/0\/3 sets/g) || []).l
 // ---- form diagrams
 const thumbs = await p.$$('[data-act="form"]');
 ok(thumbs.length === 6, `every exercise has a form diagram (${thumbs.length})`);
-await p.click('[data-act="form"][data-o="Romanian deadlift"]'); await p.waitForTimeout(500);
-ok(await p.$('.sheet.on .form-stage svg.fm[data-form="hinge"]') !== null, 'tapping it opens the movement, drawn as a hinge');
-ok(/start of the rep/i.test(await sheet()) && /ask the coach/i.test(await sheet()), 'with a key to the drawing and a way to ask the coach');
+await p.click('[data-act="form"][data-o="Romanian deadlift"]'); await p.waitForTimeout(1500);
+ok(await p.$('.sheet.on .form-stage canvas') !== null, 'tapping it opens the movement, rendered');
+ok(/drag to turn/i.test(await sheet()) && /ask the coach/i.test(await sheet()), 'with how to read it and a way to ask the coach');
 
 // ---- the muscle map
 ok((await p.$$('.mm-card svg.mm')).length === 2, 'front and back on the session screen');

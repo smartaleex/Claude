@@ -12,6 +12,7 @@ import { openSwap } from './swap.js';
 import { askAbout } from './coach-panel.js';
 import { dayOf, resolve, store } from './state.js';
 
+let fig = null;
 export function openForm(name, orig, dk){
   const day = dayOf(dk);
   const ex0 = day?.supersets.flatMap(ss => ss.exercises).find(e => e.name === orig);
@@ -23,8 +24,8 @@ export function openForm(name, orig, dk){
   openSheet(`
     <div class="tiny muted">${esc(f.muscle)} · ${esc(f.patternLabel)}${ex.sets ? ` · ${esc(ex.sets)} sets × ${esc(ex.reps)}` : ''}</div>
     <h2 style="margin:4px 0 12px">${esc(name)}</h2>
-    <div class="form-stage">${formSVG(name, { size: 190, cls: 'fm-lg' }) || '<div class="tiny muted">No diagram for this one yet.</div>'}</div>
-    <div class="tiny muted center" style="margin-top:6px">Faint figure: start of the rep. Solid: where it finishes.</div>
+    <div class="form-stage form-3d" id="form3d">${formSVG(name, { size: 190, cls: 'fm-lg' }) || '<div class="tiny muted">No diagram for this one yet.</div>'}</div>
+    <div class="tiny muted center" style="margin-top:6px" id="form-cap">Lifting takes a second, lowering a bit longer. Drag to turn it.</div>
     ${cues.length ? `<div class="card tight sunk" style="margin-top:14px">${cues.map(c => `<div style="font-size:14px;line-height:1.6;padding:3px 0">${esc(c)}</div>`).join('')}</div>` : ''}
     ${ex.name !== ex.orig ? `<div class="tiny" style="margin-top:10px;color:var(--accent-1);font-weight:700">Swapped in for ${esc(ex.orig)}</div>` : ''}
     <div class="row" style="display:flex;gap:9px;margin-top:16px">
@@ -32,8 +33,17 @@ export function openForm(name, orig, dk){
       <button class="btn btn-soft grow" data-act="fcoach">Ask the coach</button>
     </div>
     <button class="btn btn-ghost block" style="margin-top:6px" data-act="close">Close</button>
-  `, { onClose: stopForm });
-  animateForm(document.querySelector('.sheet .form-stage svg'));
+  `, { onClose: () => { stopForm(); fig?.stop(); fig = null; } });
+  // The rendered figure; the flat diagram stays (and moves) until it is ready, or if this phone cannot draw 3D.
+  const stage = document.getElementById('form3d');
+  const flat = stage.querySelector('svg');
+  animateForm(flat);
+  fig?.stop(); fig = null;
+  import('../../core/form3d.js').then(m => m.mountForm3D(stage, name)).then(f => {
+    if (!f) { document.getElementById('form-cap').textContent = 'Faint figure: start of the rep. Solid: where it finishes.'; return; }
+    if (!stage.isConnected){ f.stop(); return; }
+    fig = f; stopForm(); flat?.remove();
+  }).catch(() => {});
 
   bindActions(document.querySelector('.sheet'), {
     close: closeSheet,

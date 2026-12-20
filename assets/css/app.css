@@ -920,3 +920,7 @@ canvas{ display:block; }
 .sched-row b{ font-size:17px; } .sched-row small{ color:var(--muted); font-size:12px; }
 .range{ width:100%; margin:14px 0 6px; accent-color:var(--accent-1); height:28px; }
 .bill-row .mono small{ font-size:11px; margin-left:1px; }
+/* Training: the rendered exercise figure */
+.form-3d{ height:min(56vh, 330px); display:grid; place-items:center; overflow:hidden; }
+.form-3d canvas{ border-radius:inherit; }
+.form-3d:has(canvas){ display:block; padding:0; }

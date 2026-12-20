@@ -76,6 +76,8 @@ assets/
       musclemap.js        front and back of the body shaded by sets (pure: counting and an SVG string)
       anatomy.js          the anatomical figure it paints on: one path per muscle (MIT paths, see header)
       pump.js             post-workout photos: which session a photo followed, what it pumped, the wording
+      pose3d.js           the exercise poses in 3D: bones turn, gear placed, rep tempo (pure)
+      form3d.js           renders that with three.js (assets/vendor, MIT); flat form.js is the fallback
       bills.js            due dates, ticking off, catchUp: steady monthly + top-up or spread (pure)
       scratch.js          scratchies rules (pure): sources, caps, odds, pity, claim, buy
       sfx.js              synthesised sounds: scratch noise, reveal chimes
