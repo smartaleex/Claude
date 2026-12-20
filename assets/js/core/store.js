@@ -108,8 +108,13 @@ export class Slice {
   _emit(){
     const set = listeners.get(this.key);
     if (set) set.forEach(fn => fn(this.data));
+    anyChange.forEach(fn => { try{ fn(this.name); }catch{ /* a listener's problem is its own */ } });
   }
 }
+
+/* Any store changed (the iPhone widget listens, to stay up to date without HQ open). */
+const anyChange = new Set();
+export function onAnyChange(fn){ anyChange.add(fn); return () => anyChange.delete(fn); }
 
 /* ---------------- whole-app backup ---------------- */
 

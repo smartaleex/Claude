@@ -15,7 +15,7 @@ await p.route('**generativelanguage.googleapis.com/**', route => {
   }
   const model = /models\/([^:]+):/.exec(u)[1];
   const body = route.request().postDataJSON();
-  calls.push({ model, gc: body.generationConfig });
+  calls.push({ model, gc: body.generationConfig, tools: body.tools });
   const r = script(model, body, calls.filter(c => c.model === model).length);
   if (r.status) return route.fulfill({ status: r.status, contentType: 'application/json', body: JSON.stringify({ error: { message: r.msg || 'x' } }) });
   return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [r] }) });
@@ -69,6 +69,23 @@ ok(calls.filter(c => c.model).length <= 3, 'and does not hammer every model with
 script = () => ({ status: 429, msg: 'quota' });
 r = await ask();
 ok(/free quota/.test(r.err || ''), 'out of quota everywhere says so: ' + r.err);
+
+// 5b. Search grounding refused (Gemini 3 free tier answers 429 to it), plain works: the food case
+calls.length = 0;
+script = (model, body) => body.tools?.some(t => t.google_search) ? { status: 429, msg: 'You exceeded your current quota' } : say('{"items":[{"name":"Weet-Bix"}]}');
+const askSearch = () => p.evaluate(async () => {
+  const a = await import('./assets/js/core/ai.js');
+  try{ const r = await a.ask({ prompt: 'weet-bix with milk', maxTokens: 300, search: true }); return { data: r.data, allowed: a.searchAllowed() }; }
+  catch(e){ return { err: e.message }; }
+});
+r = await askSearch();
+ok(r.data?.items?.[0]?.name === 'Weet-Bix', 'a refused search is asked again without it, and the meal comes back: ' + JSON.stringify(r).slice(0, 90));
+ok(r.allowed === false, 'the key is remembered as having no search');
+const posted = calls.filter(c => c.model).length;
+calls.length = 0;
+r = await askSearch();
+ok(r.data?.items && calls.filter(c => c.model).length === 1, 'next time it goes straight to the plain request: one call, not ' + calls.filter(c => c.model).length);
+ok(posted <= 2, 'the first time it took two calls, not a sweep of every model: ' + posted);
 
 // 6. Test it and Find a model in Settings
 script = model => model === 'gemini-3.8-flash' ? { status: 429 } : say('{"ok":true}');

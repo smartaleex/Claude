@@ -3,8 +3,17 @@
 The same app, as a real iPhone app, with the things only a real app can do.
 
 It is not a copy. The iPhone app contains the web app from this repo as it is
-(`index.html` and `assets/`), so a fix made to the web app shows up in the
-iPhone app the next time it is built. Nothing is written twice.
+(`index.html` and `assets/`), and **updates it by itself**: when it opens or comes
+back to the front (at most every 15 minutes) it checks the live site, downloads
+only the files that changed, checks each one, and switches over the next time
+you come back to it. Your data stays put. Settings shows the version at the bottom.
+
+So you build it in Xcode once; after that, changes arrive like they do in Safari.
+Rebuild only when the Swift side changes (I will say so).
+
+**Widgets show the iPhone app's data, never Safari's.** The two keep separate
+storage, so use the iPhone app's icon, not the Safari one, if you want the widget
+to follow what you log.
 
 ## What the iPhone app adds
 

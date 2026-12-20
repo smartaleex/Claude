@@ -6,7 +6,8 @@
 
 import { initAI } from './core/ai.js';
 import { registerScreens, navigate, currentApp } from './shell/router.js';
-import { homeScreen } from './shell/home.js';
+import { homeScreen, pushGlance } from './shell/home.js';
+import { onAnyChange } from './core/store.js';
 import { moreScreen } from './shell/more.js';
 import { applyStoredLook, checkSkin } from './shell/look.js';
 import { loadScratch } from './shell/scratchies.js';
@@ -41,6 +42,15 @@ import { toast } from './core/ui.js';
   };
   window.addEventListener('scratch:changed', refreshHQ);
   window.addEventListener('hq:refresh', refreshHQ);   // a tool's sheet saved from HQ
+
+  // iPhone app: keep the home-screen widget in step with every change, and once more on the way out.
+  if (window.__NATIVE__){
+    let t = 0;
+    const push = () => pushGlance().catch(() => {});
+    onAnyChange(() => { clearTimeout(t); t = setTimeout(push, 1200); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') push(); });
+    window.addEventListener('native-active', push);
+  }
 
   registerWorker();
   watchAutoBackup();     // iPhone app only: a daily copy to the Files app

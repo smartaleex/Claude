@@ -47,6 +47,7 @@ const settings = new Slice('settings', {
   tabOrder: null,     // null = registry default; see appOrder() in main.js
   models: [],         // what Google said this key can use, best first
   modelsAt: 0,
+  noSearchAt: 0,      // when Google last refused Search grounding for this key
 });
 
 export function setTabOrder(order){ settings.update(s => { s.tabOrder = order; }); }
@@ -282,12 +283,21 @@ async function callModel({ parts, maxTokens, key, model, search = false }){
   throw firstErr || Object.assign(new Error('Gemini request failed.'), { status: 0 });
 }
 
+/* Google Search grounding is not part of the Gemini 3 free tier: Google answers
+   429 "quota exceeded" (sometimes 400 or 403) to any request that asks for it,
+   while the same request without it works. So a refused search is asked again
+   without it, and the key is remembered as search-less for a week, so later
+   requests go straight to the plain version instead of failing first. */
+const SEARCH_RETRY = 7 * 864e5;
+export const searchAllowed = () => Date.now() - (settings.get()?.noSearchAt || 0) > SEARCH_RETRY;
+
 async function callGemini({ prompt, images, maxTokens, key, search = false }){
   const parts = [
     ...(images||[]).map(im => ({ inline_data:{ mime_type:im.media, data:im.b64 } })),
     { text: prompt },
   ];
   await liveModels(key);
+  if (search && !searchAllowed()) search = false;
   let lastErr = null, quota = null, sawMissing = false;
 
   for (const model of modelOrder()){
@@ -295,9 +305,11 @@ async function callGemini({ prompt, images, maxTokens, key, search = false }){
       let out;
       try{ out = await callModel({ parts, maxTokens, key, model, search }); }
       catch(e){
-        // A model or key without Search grounding answers 400: ask again without it.
-        if (!search || e.status !== 400) throw e;
+        if (!search || e.keyProblem || e.status === 0 || e.status === 200) throw e;
         out = await callModel({ parts, maxTokens, key, model, search:false });
+        // The plain request worked, so it was the search that was refused.
+        settings.update(x => { x.noSearchAt = Date.now(); });
+        search = false;
       }
       // Stick with whatever worked so the next call goes straight there.
       if (settings.get().model !== model) setModel(model);

@@ -17,7 +17,7 @@ import { readContext, dailyFor } from '../core/mind.js';
 import { APPS, appOrder } from './registry.js';
 import { navigate } from './router.js';
 import { loadItems, openItems, tickItem, openDump } from './dump.js';
-import { snapshot } from '../core/native.js';
+import { snapshot, isNative } from '../core/native.js';
 import { openSettings } from './settings.js';
 import { openAISetup } from './ai-setup.js';
 
@@ -147,6 +147,19 @@ function glanceItems(cards){
     { label:'Done',  value: (day.headline || '—').replace(' done','').replace(' of ','/'), sub:'anchors', go:'day' },
     { label:'Zyn',   value: (clear.detail || '').match(/(\d+)\s*pouch/)?.[1] ?? '—', sub:'today', go:'clear' },
   ];
+}
+
+/* The iPhone widget's four numbers, worked out without drawing HQ, so the widget
+   moves when food is logged or a set is done, not only when HQ is opened. */
+const GLANCE_IDS = ['fuel', 'forge', 'clear', 'day'];
+export async function pushGlance(){
+  if (!isNative()) return;
+  const cards = [];
+  for (const id of GLANCE_IDS){
+    if (!APPS[id]) continue;
+    try{ cards.push({ id, ...(await APPS[id].mod.summary()) }); }catch{ /* leave it out */ }
+  }
+  snapshot(glanceItems(cards).map(({ label, value, sub }) => ({ label, value, sub })));
 }
 
 function glanceHTML(cards){

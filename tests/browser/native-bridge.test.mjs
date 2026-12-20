@@ -156,6 +156,23 @@ ok(t2?.dark === true, 'Instrument reports a dark page: ' + t2?.bg);
 
 ok(errs.length === 0, 'no script errors ' + (errs[0] || ''));
 
+// ---- the widget keeps up without HQ on screen
+await go(p, 'clear', 500);
+n = await count();
+await p.evaluate(async () => {
+  const s = await import('./assets/js/core/store.js');
+  const day = new s.Slice('day', {}); await day.load();
+  day.update(d => { d.done = d.done || {}; d.done[s.today()] = { ...(d.done[s.today()] || {}), water: true }; });
+});
+await p.waitForTimeout(1700);
+let snaps = (await since(n)).filter(c => c.cmd === 'snapshot');
+ok(snaps.length >= 1 && snaps.length <= 2, 'a change away from HQ sends the widget its numbers once, after a moment: ' + snaps.length);
+n = await count();
+await p.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+await p.waitForTimeout(400);
+ok((await since(n)).some(c => c.cmd === 'snapshot'), 'and again when the app is left');
+await p.evaluate(() => { delete document.visibilityState; });
+
 // ---- in a plain browser: no iPhone block, no messages, no errors
 const q = await ctx.newPage();
 const qerrs = []; q.on('pageerror', e => qerrs.push(e.message));

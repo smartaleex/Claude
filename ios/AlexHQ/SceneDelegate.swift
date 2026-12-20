@@ -21,6 +21,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func sceneDidBecomeActive(_ scene: UIScene) {
         RootViewController.current?.sceneDidBecomeActive()
         WebHost.shared.tellPage("native-active")
+        WebUpdater.shared.check()          // a new version of the web app, if the site has one
+    }
+
+    /* A new version downloaded while the app was open goes live here, as the app
+       comes back: the page reloads once into it (its data was saved on the way out). */
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        if WebUpdater.shared.takePendingReload() { WebHost.shared.webView.reload() }
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {

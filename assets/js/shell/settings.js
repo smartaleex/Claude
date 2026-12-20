@@ -8,6 +8,8 @@
 import { aiStatus, aiSettings, setTabOrder } from '../core/ai.js';
 import { esc, toast, openSheet, closeSheet, bindActions, haptic } from '../core/ui.js';
 import { icon } from '../core/icons.js';
+import { VERSION } from '../core/version.js';
+import { isNative } from '../core/native.js';
 import { APPS, BAR_SLOTS, appOrder } from './registry.js';
 import { rerender } from './router.js';
 import { SKINS, setSkin, setTheme, tierOf, skinUnlocked } from './look.js';
@@ -187,6 +189,7 @@ export function openSettings(){
     ${dataHTML()}
     ${buildHTML()}
     <button class="btn btn-ghost block" style="margin-top:16px" data-act="close">Done</button>
+    <div class="tiny muted" style="text-align:center;margin-top:10px" id="app-version">Alex HQ ${esc(VERSION.replace('alexhq-', ''))}${isNative() ? ' · iPhone app, updates itself' : ''}</div>
   `);
   showBuild();
   fillNativeBlock();        // the iPhone-only block; does nothing in a browser

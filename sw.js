@@ -4,10 +4,11 @@
    Cache-first for the app shell so it opens instantly and works with no
    signal. Nothing else is cached — AI calls go straight out.
 
-   Bump CACHE on every deploy or phones keep serving the old build.
+   Bump CACHE on every deploy or phones keep serving the old build, and
+   bump assets/js/core/version.js to match (a test checks).
    ============================================================ */
 
-const CACHE = 'alexhq-v59';
+const CACHE = 'alexhq-v60';
 
 const SHELL = [
   './assets/css/fonts.css',
@@ -74,6 +75,7 @@ const SHELL = [
   './assets/js/core/ui.js',
   './assets/js/core/scratch.js',
   './assets/js/core/bills.js',
+  './assets/js/core/version.js',
   './assets/js/core/sfx.js',
   './assets/js/core/ai.js',
   './assets/js/apps/day.js',

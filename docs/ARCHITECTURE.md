@@ -260,6 +260,17 @@ number). Afterglow follows the phone: night when the phone is dark, daytime
 
 To change a colour: edit `tools/skins.py`, run `npm run skins`, commit both.
 
+### Versions and the iPhone app
+
+Every deploy bumps `CACHE` in `sw.js` and `VERSION` in `assets/js/core/version.js`
+together (tests/unit/app-files.test.mjs fails otherwise). The deploy writes
+`app-files.json` (version + SHA-256 per file, `tools/app-files.mjs`); the iPhone
+app's `WebUpdater` (ios/AlexHQ/BundleSchemeHandler.swift) reads it, downloads only
+changed files into Application Support, and serves that copy on the same
+`alexhq://app` origin, so storage is untouched. A copy built into the app that is
+as new or newer always wins. The widget gets its numbers from `pushGlance()`
+(shell/home.js) on every store change, not only when HQ is drawn.
+
 ### Scratchies
 
 Tools call `earnScratch(source)` (lazy-imported, never awaited) after the

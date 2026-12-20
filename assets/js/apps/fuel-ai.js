@@ -8,7 +8,7 @@
    anything you tick "save", so next time it is exact.
    ============================================================ */
 
-import { ask } from '../core/ai.js';
+import { ask, searchAllowed } from '../core/ai.js';
 import { esc, num, openSheet, closeSheet, bindActions, toast, haptic } from '../core/ui.js';
 import { mealPrompt, knownFor, resolveItems, legacyItems } from '../core/food-ai.js';
 import { panelToFood, SOURCE_TEXT } from '../core/foodlib.js';
@@ -18,7 +18,8 @@ import { foods, saveFood, learnFrom, foodById, fullName, bumpUse } from './fuel-
 /** Ask, resolve, and save any nutrition panels. */
 export async function analyseMeal({ desc, photos, meal }){
   const known = knownFor(foods(), desc);
-  const search = looksBranded(desc) || photos.length > 0;
+  // Search only where the key can use it (free Gemini 3 keys cannot): the prompt then leans on references.
+  const search = (looksBranded(desc) || photos.length > 0) && searchAllowed();
   const res = await ask({
     prompt: mealPrompt({ desc, meal, hasPhoto: photos.length > 0, known, search }),
     images: photos, maxTokens: 2200, search,

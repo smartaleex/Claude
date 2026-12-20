@@ -42,6 +42,8 @@ jobs:
           mkdir -p _site
           cp index.html manifest.webmanifest sw.js _site/
           cp -r assets _site/
+          # The iPhone app reads this to update itself (see tools/app-files.mjs).
+          node tools/app-files.mjs _site
           # Stop Pages running the output through Jekyll, which would
           # ignore any file or folder beginning with an underscore.
           touch _site/.nojekyll
