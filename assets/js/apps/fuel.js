@@ -557,7 +557,7 @@ async function analyse(fresh = false){
     // The AI did not answer. Say why and offer another go; the rough offline guess is
     // only there if asked for, never passed off as the answer.
     if (r.aiError){
-      err.innerHTML = `<b>Gemini didn't answer:</b> ${esc(r.aiError.replace(/^\w+: /, ''))}
+      err.innerHTML = `<b>The AI didn't answer.</b> ${esc(r.aiError)}
         <div class="row" style="gap:8px;margin-top:10px">
           <button class="btn btn-ink btn-sm" id="fuel-retry">Try again</button>
           <button class="btn btn-ghost btn-sm" id="fuel-rough">Use a rough estimate</button>

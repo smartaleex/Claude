@@ -6,7 +6,10 @@
            api.anthropic.com is proxied and billed to the chat, so no
            key is needed. This is how the original fuel.html worked.
 
-   TIER 2  Google Gemini free tier
+   TIER 2  Groq, then Google Gemini (free tiers)
+           Groq goes first when it has a key: it answers in a second or
+           two (core/groq.js). Gemini is the backup, and the only one
+           when there is no Groq key.
            On a real URL (GitHub Pages, home screen PWA) tier 1 is
            impossible: a public page cannot spend Anthropic's money
            anonymously, the call 401s. Gemini's free tier gives a key
@@ -21,6 +24,7 @@
    ============================================================ */
 
 import { Slice } from './store.js';
+import { groqOrder, groqModel, groqList, GROQ_LIST_TTL, GROQ_SLOW } from './groq.js';
 
 /* Models to try when Google's own list cannot be read. Google retires models every
    few months (2.0 Flash went in June 2026, 2.5 is closed to new users), so the app
@@ -48,6 +52,9 @@ const settings = new Slice('settings', {
   models: [],         // what Google said this key can use, best first
   modelsAt: 0,
   noSearchAt: 0,      // when Google last refused Search grounding for this key
+  groqKey: '',
+  groqModels: [],     // what Groq said this key can use
+  groqModelsAt: 0,
 });
 
 export function setTabOrder(order){ settings.update(s => { s.tabOrder = order; }); }
@@ -108,6 +115,8 @@ let ready = false;
 export async function initAI(){ if (!ready){ await settings.load(); ready = true; } return settings; }
 export const aiSettings = () => settings.get();
 export function setKey(k){ settings.update(s => { s.geminiKey = (k||'').trim(); }); }
+export function setGroqKey(k){ settings.update(s => { s.groqKey = (k||'').trim(); s.groqModels = []; s.groqModelsAt = 0; }); }
+export const hasAIKey = () => { const s = settings.get(); return !!(s && s.aiEnabled && (s.groqKey || s.geminiKey)); };
 
 /* Detect the artifact sandbox. The runtime injects window.claude or
    window.storage; a bare browser has neither. */
@@ -118,8 +127,9 @@ export const inArtifact = () =>
 export function aiStatus(){
   const s = settings.get() || {};
   if (inArtifact()) return { tier:1, ok:true,  label:'Claude (artifact)', detail:'Keyless — billed to the chat.' };
+  if (s.groqKey)    return { tier:2, ok:true,  label:'Groq',  detail: s.geminiKey ? 'Gemini as backup. Keys stored on this device.' : 'Your key, stored on this device.' };
   if (s.geminiKey)  return { tier:2, ok:true,  label:'Gemini free tier',  detail:'Your key, stored on this device.' };
-  return { tier:3, ok:false, label:'Offline mode', detail:'Add a free Gemini key to switch AI features on.' };
+  return { tier:3, ok:false, label:'Offline mode', detail:'Add a free Groq or Gemini key to switch AI features on.' };
 }
 
 /* ---------------- JSON extraction ----------------
@@ -402,6 +412,50 @@ export async function testKey(key){
   }
 }
 
+/* ---------------- Groq ----------------
+   Every model in turn until one answers. A refused key stops at once; a model out of
+   allowance, retired or slow hands over to the next. */
+async function groqModels(key){
+  const s = settings.get();
+  if (s.groqModels?.length && Date.now() - (s.groqModelsAt || 0) < GROQ_LIST_TTL) return s.groqModels;
+  const list = await groqList(key);
+  if (list?.length) settings.update(x => { x.groqModels = list; x.groqModelsAt = Date.now(); });
+  return list || [];
+}
+async function callGroq({ prompt, images = [], maxTokens, key, seed = null, until = Infinity, perCall = 15000 }){
+  const order = groqOrder(await groqModels(key), images.length > 0);
+  let lastErr = null;
+  for (const model of order){
+    const left = Math.min(perCall, until - Date.now());
+    if (left < 1500){ lastErr = lastErr || Object.assign(new Error(GROQ_SLOW), { status: 504 }); break; }
+    try{ return await groqModel({ model, prompt, images, maxTokens, key, seed, timeoutMs: left }); }
+    catch(e){
+      lastErr = e;
+      // A bad key, no connection or a hang is Groq as a whole: over to Gemini, not the next model.
+      if (e.keyProblem || e.status === 0 || e.status === 504) throw e;
+    }
+  }
+  throw lastErr || new Error('No Groq model was available.');
+}
+
+/** Groq round-trip for the settings sheet: which model answered and how fast. */
+export async function testGroq(key){
+  await initAI();
+  const k = (key || '').trim();
+  if (!k) return { ok:false, message:'Paste a key first.' };
+  const t0 = Date.now();
+  try{
+    settings.update(s => { s.groqModels = []; s.groqModelsAt = 0; });
+    const { text, model } = await callGroq({ prompt:'Reply with only this JSON: {"ok":true}', maxTokens:256, key:k, until: Date.now() + 20000 });
+    extractJSON(text);
+    const vision = groqOrder(settings.get().groqModels, true)[0];
+    return { ok:true, model, ms: Date.now() - t0,
+      message:`Working: ${model} answered in ${((Date.now() - t0) / 1000).toFixed(1)}s. Photos go to ${vision}.` };
+  }catch(e){
+    return { ok:false, message:e.message };
+  }
+}
+
 /* ---------------- public entry point ----------------
    ask({ prompt, images, offline, maxTokens })
      offline: () => value   required fallback, runs when no tier works
@@ -427,7 +481,24 @@ export async function ask({ prompt, images = [], offline = null, maxTokens = 120
         return { data: extractJSON(txt), source:'Claude', tier:1 };
       }catch(e){ errors.push('Claude: ' + e.message); }
     }
-    // Tier 2. A first call often fails for reasons that clear on their own: a cold or
+    // Tier 2a: Groq. A reply cut short gets one more go with twice the room.
+    if (s.groqKey){
+      let budget = maxTokens;
+      for (let attempt = 0; attempt < 2; attempt++){
+        try{
+          const { text, cut, model } = await callGroq({ prompt, images, maxTokens:budget, key:s.groqKey, seed, until, perCall:Math.min(perCallMs, 20000) });
+          bumpCount();
+          let data;
+          try{ data = extractJSON(text); }
+          catch(pe){ if (attempt === 0 && (cut || until - Date.now() > 5000)){ budget = Math.min(8192, budget * 2); continue; } throw pe; }
+          return { data, source:'Groq', tier:2, sources:[], model, ms: Date.now() - t0 };
+        }catch(e){
+          errors.push('Groq: ' + e.message);
+          break;
+        }
+      }
+    }
+    // Tier 2b: Gemini. A first call often fails for reasons that clear on their own: a cold or
     // overloaded model (5xx), a dropped connection, or a reply cut short so its JSON will
     // not parse. Try once more before falling back, so a question never needs sending twice.
     if (s.geminiKey){
@@ -459,10 +530,10 @@ export async function ask({ prompt, images = [], offline = null, maxTokens = 120
   // Tier 3
   if (offline){
     const data = await offline();
-    if (data) return { data, source:'Offline', tier:3, error: errors[0] || null };
+    if (data) return { data, source:'Offline', tier:3, error: errors.join(' · ') || null };
   }
 
-  const err = new Error(errors[0] || 'No AI available and nothing matched offline.');
+  const err = new Error(errors.join(' · ') || 'No AI available and nothing matched offline.');
   err.tiers = errors;
   throw err;
 }

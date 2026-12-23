@@ -91,7 +91,7 @@ await tapEl(p, '.sheet.on [data-act="cancel"]'); await p.waitForTimeout(300);
 script = () => ({ status: 503, msg: 'The model is overloaded.' });
 await analyse('chicken and rice', 2500);
 const errTxt = await p.$eval('#fuel-err', e => e.offsetParent ? e.innerText : '');
-ok(/Gemini didn't answer/.test(errTxt) && /server error/i.test(errTxt), 'the reason is shown: ' + errTxt.replace(/\n/g, ' / '));
+ok(/AI didn't answer/.test(errTxt) && /server error/i.test(errTxt), 'the reason is shown: ' + errTxt.replace(/\n/g, ' / '));
 ok(!(await p.$('.sheet.on')), 'no offline estimate passed off as the answer');
 script = null;
 const n2 = bodies.length;

@@ -1,9 +1,10 @@
 /* ============================================================
-   Shell: the "free AI" sheet. Paste a Gemini key, test it, or let the app
-   find a model with free quota. Tiers and calls live in core/ai.js.
+   Shell: the "free AI" sheet. Groq first (fast), Gemini as the backup.
+   Paste a key, test it, or let the app find a Gemini model with free
+   quota. Tiers and calls live in core/ai.js and core/groq.js.
    ============================================================ */
 
-import { aiSettings, setKey, testKey, discoverModels } from '../core/ai.js';
+import { aiSettings, setKey, testKey, discoverModels, setGroqKey, testGroq } from '../core/ai.js';
 import { esc, toast, openSheet, closeSheet, sheetVal, bindActions } from '../core/ui.js';
 import { rerender } from './router.js';
 
@@ -11,7 +12,22 @@ export function openAISetup(){
   const s = aiSettings();
   openSheet(`
     <h2>Free AI, no tokens</h2>
-    <p class="sub">Google's Gemini free tier runs the smart features. No card, no cost.</p>
+    <p class="sub">Groq answers first: fast, free, no card. Gemini is the backup if Groq can't answer.</p>
+
+    <div class="card-title" style="margin:4px 0 8px">Groq</div>
+    <input class="input" id="qk" type="password" autocomplete="off" spellcheck="false"
+           placeholder="Paste your Groq key (gsk_…)" value="${esc(s.groqKey||'')}">
+    <div class="tiny muted" style="margin-top:8px">
+      Make one free at <b>console.groq.com/keys</b>. Stored only in this browser, sent only to Groq.
+    </div>
+    <div class="grid2" style="margin-top:12px;gap:8px">
+      <button class="btn btn-plain" data-act="qtest" id="qtest-btn">Test Groq</button>
+      <button class="btn btn-primary" data-act="qsave">Save Groq key</button>
+    </div>
+    <div id="qtest-out"></div>
+    ${s.groqKey ? `<button class="btn btn-ghost block" data-act="qclear">Remove Groq key</button>` : ''}
+
+    <div class="card-title" style="margin:22px 0 8px">Gemini (backup)</div>
 
     <div class="card tight sunk" style="margin-bottom:16px">
       <ol style="margin:0;padding-left:19px;font-size:14px;line-height:1.85;color:var(--ink-2)">
@@ -47,8 +63,8 @@ export function openAISetup(){
     </div>
     <div id="test-out"></div>
 
-    <button class="btn btn-primary block" style="margin-top:10px" data-act="save">Save key</button>
-    ${s.geminiKey ? `<button class="btn btn-ghost block" data-act="clear">Remove key</button>` : ''}
+    <button class="btn btn-plain block" style="margin-top:10px" data-act="save">Save Gemini key</button>
+    ${s.geminiKey ? `<button class="btn btn-ghost block" data-act="clear">Remove Gemini key</button>` : ''}
     <button class="btn btn-ghost block" data-act="close">Cancel</button>
   `);
 
@@ -63,7 +79,38 @@ export function openAISetup(){
       </div>`;
   };
 
+  const showGroq = r => {
+    const out = document.getElementById('qtest-out');
+    if (out) out.innerHTML = `
+      <div class="card tight sunk" style="margin-top:10px;
+           background:${r.ok ? 'var(--good-tint)' : 'var(--bad-tint)'};border-color:transparent">
+        <div class="tiny" style="color:${r.ok ? 'var(--good)' : 'var(--bad)'};line-height:1.55">
+          ${r.ok ? '✓ ' : ''}${esc(r.message)}
+        </div>
+      </div>`;
+  };
+
   bindActions(document.querySelector('.sheet'), {
+    qtest: async () => {
+      const k = sheetVal('qk').trim();
+      if (!k){ toast('Paste a key first'); return; }
+      const btn = document.getElementById('qtest-btn');
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spin dark"></span>`;
+      setGroqKey(k);                  // a key that tests fine is kept
+      const r = await testGroq(k);
+      showGroq(r);
+      btn.disabled = false;
+      btn.textContent = 'Test Groq';
+    },
+    qsave: () => {
+      const k = sheetVal('qk').trim();
+      setGroqKey(k);
+      closeSheet();
+      toast(k ? 'Groq key saved ✓' : 'Groq key removed');
+      rerender();
+    },
+    qclear: () => { setGroqKey(''); closeSheet(); toast('Groq key removed'); rerender(); },
     test: async () => {
       const k = sheetVal('gk').trim();
       if (!k){ toast('Paste a key first'); return; }

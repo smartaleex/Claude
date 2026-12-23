@@ -4,7 +4,7 @@
    wires them together and starts the app.
    ============================================================ */
 
-import { initAI } from './core/ai.js';
+import { initAI, setGroqKey, testGroq } from './core/ai.js';
 import { registerScreens, navigate, currentApp } from './shell/router.js';
 import { homeScreen, pushGlance } from './shell/home.js';
 import { onAnyChange } from './core/store.js';
@@ -22,7 +22,9 @@ import { toast } from './core/ui.js';
 
   await loadScratch().then(checkSkin).catch(() => {});
   await initAI();
+  const groqLink = takeGroqLink();
   await navigate(location.hash.slice(1) || 'home');
+  if (groqLink) groqLink();
 
   // Tell the boot watchdog in index.html we made it.
   window.__booted?.();
@@ -56,3 +58,19 @@ import { toast } from './core/ui.js';
   watchAutoBackup();     // iPhone app only: a daily copy to the Files app
   syncMedReminders();    // iPhone app only: keep the phone's reminders in step with the schedule
 })();
+
+/* A set-up link (…/index.html#groq=gsk_…) puts a Groq key in this browser in one tap.
+   The key is taken out of the address straight away and never reaches a server: the
+   part after # is not sent. Then the key is tested and the result shown. */
+function takeGroqLink(){
+  const m = /^#groq=([\w-]{20,})$/.exec(location.hash);
+  if (!m) return null;
+  setGroqKey(m[1]);
+  history.replaceState(null, '', location.pathname + location.search);
+  return async () => {
+    toast('Groq key added. Testing…');
+    const r = await testGroq(m[1]);
+    if (r.ok) toast(`Groq is working ✓ ${r.model.split('/').pop()} in ${(r.ms / 1000).toFixed(1)}s`);
+    else { toast('Groq: ' + r.message); import('./shell/ai-setup.js').then(x => x.openAISetup()).catch(() => {}); }
+  };
+}

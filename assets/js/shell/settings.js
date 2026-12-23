@@ -33,7 +33,7 @@ function aiBlockHTML(){
       </div>
       ${s.callCount ? `<div class="tiny muted" style="margin-top:10px">${s.callCount} calls today</div>` : ''}
       <button class="btn btn-soft btn-sm block" style="margin-top:12px" data-act="ai">
-        ${ai.tier===2 ? 'Change Gemini key' : 'Set up free AI'}
+        ${ai.tier===2 ? 'AI keys' : 'Set up free AI'}
       </button>
     </div>`;
 }

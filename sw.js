@@ -8,7 +8,7 @@
    bump assets/js/core/version.js to match (a test checks).
    ============================================================ */
 
-const CACHE = 'alexhq-v64';
+const CACHE = 'alexhq-v65';
 
 const SHELL = [
   './assets/css/fonts.css',
@@ -81,6 +81,7 @@ const SHELL = [
   './assets/vendor/three.module.min.js',
   './assets/js/core/sfx.js',
   './assets/js/core/ai.js',
+  './assets/js/core/groq.js',
   './assets/js/apps/day.js',
   './assets/js/apps/day-meds.js',
   './assets/js/apps/fuel.js',

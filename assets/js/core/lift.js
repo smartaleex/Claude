@@ -32,7 +32,7 @@ let mode = 'joke';
 let current = null;        // what is on screen: { kind, text, ai? }
 let busyAI = false;
 let aiJokes = [];          // this session's vetted AI jokes, never persisted
-const hasKey = () => { const s = aiSettings?.(); return !!(s && s.aiEnabled && s.geminiKey); };
+const hasKey = () => { const s = aiSettings?.(); return !!(s && s.aiEnabled && (s.groqKey || s.geminiKey)); };
 
 export function openLift(startMode = 'joke'){
   mode = startMode;
