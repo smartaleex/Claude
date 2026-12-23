@@ -259,7 +259,7 @@ let lastSources = [];
    has a limit. Running out is treated like a server error: the next model gets a go. */
 const TOO_SLOW = 'Google took too long to answer.';
 async function callModel({ parts, maxTokens, key, model, search = false, level = 'low', seed = null, timeoutMs = 30000 }){
-  let firstErr = null, thinking = true;
+  let firstErr = null, thinking = true, plain = false;
 
   for (let i = 0; i < AUTH_MODES.length; i++){
     const mode = AUTH_MODES[i];
@@ -295,6 +295,12 @@ async function callModel({ parts, maxTokens, key, model, search = false, level =
       if (level === 'minimal') level = 'low'; else thinking = false;
       i--; continue;
     }
+    // Any other refusal of the request's shape: ask once more with the plainest settings
+    // (no seed, no thinking setting) before giving up on this model.
+    if (res.status === 400 && !plain && !keyProblem(res.status, msg) && (seed != null || thinking)){
+      plain = true; seed = null; thinking = false;
+      i--; continue;
+    }
     const err = geminiError(res.status, data);
     if (!err.keyProblem) throw err;
     firstErr = firstErr || err;   // the first refusal is the meaningful one
@@ -311,7 +317,7 @@ const SEARCH_RETRY = 7 * 864e5;
 const PER_CALL = 30000;
 export const searchAllowed = () => Date.now() - (settings.get()?.noSearchAt || 0) > SEARCH_RETRY;
 
-async function callGemini({ prompt, images, maxTokens, key, search = false, level = 'low', seed = null, until = Infinity }){
+async function callGemini({ prompt, images, maxTokens, key, search = false, level = 'low', seed = null, until = Infinity, perCall = PER_CALL }){
   const parts = [
     ...(images||[]).map(im => ({ inline_data:{ mime_type:im.media, data:im.b64 } })),
     { text: prompt },
@@ -320,7 +326,7 @@ async function callGemini({ prompt, images, maxTokens, key, search = false, leve
   if (search && !searchAllowed()) search = false;
   let lastErr = null, quota = null, sawMissing = false;
   // Each request gets what is left of the overall limit, at most PER_CALL.
-  const left = () => Math.min(PER_CALL, until - Date.now());
+  const left = () => Math.min(perCall, until - Date.now());
 
   for (const model of modelOrder()){
     if (left() < 1500){ lastErr = lastErr || Object.assign(new Error(TOO_SLOW), { status: 504 }); break; }
@@ -337,7 +343,7 @@ async function callGemini({ prompt, images, maxTokens, key, search = false, leve
       }
       // Stick with whatever worked so the next call goes straight there.
       if (settings.get().model !== model) setModel(model);
-      return out;
+      return { ...out, model };
     }catch(e){
       lastErr = e;
       // The key, the connection or a safety block: no other model changes that.
@@ -403,14 +409,15 @@ export async function testKey(key){
      think: 'minimal'        Gemini 3 thinks as little as it can: fast, for lookups
      seed: n                 same question, same answer (as far as Google allows)
      timeoutMs               give up on the AI after this long and use offline
+     perCallMs               the most any one request may take
    Returns { data, source, tier, error, sources }
 */
 export async function ask({ prompt, images = [], offline = null, maxTokens = 1200, search = false,
-                            think = 'low', seed = null, timeoutMs = 75000 }){
+                            think = 'low', seed = null, timeoutMs = 75000, perCallMs = PER_CALL }){
   await initAI();
   const s = settings.get();
   const errors = [];
-  const until = Date.now() + timeoutMs;
+  const t0 = Date.now(), until = t0 + timeoutMs;
 
   if (s.aiEnabled){
     // Tier 1
@@ -428,12 +435,12 @@ export async function ask({ prompt, images = [], offline = null, maxTokens = 120
       for (let attempt = 0; attempt < 2; attempt++){
         try{
           lastSources = [];
-          const { text, cut } = await callGemini({ prompt, images, maxTokens:budget, key:s.geminiKey, search, level:think, seed, until });
+          const { text, cut, model } = await callGemini({ prompt, images, maxTokens:budget, key:s.geminiKey, search, level:think, seed, until, perCall:perCallMs });
           bumpCount();
           let data;
           try{ data = extractJSON(text); }
           catch(pe){ if (cut){ const e = new Error('The reply ran out of room.'); e.status = 204; throw e; } throw pe; }
-          return { data, source:'Gemini', tier:2, sources:lastSources };
+          return { data, source:'Gemini', tier:2, sources:lastSources, model, ms: Date.now() - t0 };
         }catch(e){
           const st = e.status;
           // A reply cut short or unreadable gets one more go with twice the room.

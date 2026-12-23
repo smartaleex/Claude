@@ -13,11 +13,11 @@
    kept, so it does not drift from one day to the next.
    ============================================================ */
 
-import { ask, searchAllowed } from '../core/ai.js';
+import { ask } from '../core/ai.js';
 import { esc, num, openSheet, closeSheet, bindActions, toast, haptic } from '../core/ui.js';
 import { mealPrompt, knownFor, resolveItems, legacyItems, mealKey } from '../core/food-ai.js';
 import { panelToFood, SOURCE_TEXT, matchFoods, norm, per100From } from '../core/foodlib.js';
-import { looksBranded, offlineMatch } from '../data/foods.js';
+import { offlineMatch } from '../data/foods.js';
 import { foodlib, foods, saveFood, learnFrom, foodById, fullName, bumpUse } from './fuel-foods.js';
 
 /* ---------------- memory of what was logged ----------------
@@ -68,13 +68,16 @@ export async function analyseMeal({ desc, photos, meal, fresh = false }){
 
   const known = knownFor(foods(), desc);
   const before = desc ? matchFoods(seen(), desc, { limit: 8, min: 0.75 }).filter(f => !known.some(k => norm(k.name) === norm(f.name))) : [];
-  // Search only where the key can use it (free Gemini 3 keys cannot): the prompt then leans on references.
-  const search = (looksBranded(desc) || photos.length > 0) && searchAllowed();
+  /* No Google Search. It was added for branded food and photos, and it is what made
+     "Working it out…" hang: a grounded request takes far longer, and free Gemini 3 keys
+     refuse it after a wait. Chain figures come from the published per-serve values the
+     model already knows, and anything you log is remembered exactly. */
   const res = await ask({
-    prompt: mealPrompt({ desc, meal, hasPhoto: photos.length > 0, known, before, search }),
-    images: photos, maxTokens: 1800, search,
+    prompt: mealPrompt({ desc, meal, hasPhoto: photos.length > 0, known, before }),
+    images: photos, maxTokens: 1800,
     // Recall, not reasoning: minimal thinking answers in seconds. Photos keep a little more.
-    think: photos.length ? 'low' : 'minimal', seed: 7, timeoutMs: photos.length ? 75000 : 45000,
+    think: photos.length ? 'low' : 'minimal', seed: 7,
+    timeoutMs: photos.length ? 60000 : 30000, perCallMs: photos.length ? 35000 : 20000,
     offline: () => { const m = offlineMatch(desc); return m ? { items: m } : null; },
   });
   const data = res.data || {};
@@ -95,7 +98,8 @@ export async function analyseMeal({ desc, photos, meal, fresh = false }){
   }
   const label = res.tier === 3 ? 'Offline estimate' : photos.length ? 'Photo' : 'Description';
   // Only an AI answer from words alone is worth remembering against those words.
-  return { items, saved, sources: res.sources || [], label, aiError: res.error || null, desc: photos.length || res.tier === 3 ? '' : desc };
+  return { items, saved, sources: res.sources || [], label, aiError: res.error || null, desc: photos.length || res.tier === 3 ? '' : desc,
+    via: res.tier === 2 ? `${res.model} · ${(res.ms / 1000).toFixed(1)}s` : '' };
 }
 
 const BADGE = { library: 'good', label: 'good', barcode: 'good', web: 'accent', reference: 'neutral', edited: 'good', memory: 'good' };
@@ -138,6 +142,7 @@ export function openReview(r, meal, onLog, onFresh = null){
       </div>`;
     }).join('')}
     ${webs.length ? `<div class="tiny muted" style="margin:2px 0 12px">Looked up: ${webs.map(esc).join(', ')}</div>` : ''}
+    ${r.via ? `<div class="tiny muted" id="rv-via" style="margin:2px 0 12px">${esc(r.via)}</div>` : ''}
     <button class="btn btn-primary block" data-act="save">Log ${items.length > 1 ? items.length + ' items' : 'it'}</button>
     ${r.cached && onFresh ? `<button class="btn btn-ghost block" data-act="fresh">Work it out again</button>` : ''}
     <button class="btn btn-ghost block" data-act="cancel">Discard</button>`);

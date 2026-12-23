@@ -51,7 +51,7 @@ await p.waitForTimeout(200);
 await p.fill('#fuel-desc', 'GYG chicken burrito bowl and corn chips');
 await tapEl(p, '[data-act="analyse"]'); await p.waitForTimeout(1200);
 const body = seen.at(-1) || '';
-ok(/Do not multiply/.test(body) && /google_search/.test(body), 'the method prompt went out, with web search for a brand');
+ok(/Do not multiply/.test(body) && !/google_search/.test(body), 'the method prompt went out, without web search (it made food lookups hang)');
 let t = await sheet();
 ok(/Check the numbers/.test(t) && /Web search/i.test(t) && /Rough guess/i.test(t), 'the review shows where each number came from');
 ok(/Saved to your foods:/.test(t) && /Musashi/.test(t), 'a panel read along the way is saved');

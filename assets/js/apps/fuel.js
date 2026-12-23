@@ -540,18 +540,39 @@ async function analyse(fresh = false){
   }
   btn.disabled = true;
   btn.innerHTML = `<span class="spin"></span> Working it out…`;
+  // A count so it is plain the app is still waiting on Google, not frozen.
+  const t0 = Date.now();
+  const tick = setInterval(() => {
+    const s = Math.round((Date.now() - t0) / 1000);
+    if (s >= 3) btn.innerHTML = `<span class="spin"></span> Working it out… ${s}s`;
+  }, 1000);
   const meal = mealSel === 'Auto' ? autoMeal() : mealSel;
   try{
     const r = await analyseMeal({ desc: text, photos, meal, fresh });
-    openReview(r, meal, (entries, m) => {
+    const review = () => openReview(r, meal, (entries, m) => {
       logItems(entries, r.label, m);
       photos = []; desc = ''; adding = false;
       render();
     }, () => analyse(true));
+    // The AI did not answer. Say why and offer another go; the rough offline guess is
+    // only there if asked for, never passed off as the answer.
+    if (r.aiError){
+      err.innerHTML = `<b>Gemini didn't answer:</b> ${esc(r.aiError.replace(/^\w+: /, ''))}
+        <div class="row" style="gap:8px;margin-top:10px">
+          <button class="btn btn-ink btn-sm" id="fuel-retry">Try again</button>
+          <button class="btn btn-ghost btn-sm" id="fuel-rough">Use a rough estimate</button>
+        </div>`;
+      err.style.display = 'block';
+      err.querySelector('#fuel-retry').onclick = () => analyse(fresh);
+      err.querySelector('#fuel-rough').onclick = () => { err.style.display = 'none'; review(); };
+      return;
+    }
+    review();
   }catch(e){
     err.textContent = `Couldn't work that out: ${e.message} Nothing was logged.`;
     err.style.display = 'block';
   }finally{
+    clearInterval(tick);
     btn.disabled = false;
     btn.textContent = 'Analyse & log →';
   }

@@ -36,6 +36,8 @@ const analyse = async (text, ms = 900) => { await addPanel(); await p.fill('#fue
 // ---- 1. first time: the AI, asked to be quick and steady
 await analyse("McDonald's mcchicken, small chips");
 ok(bodies.length === 1, 'one request');
+ok(!bodies[0].tools, 'no Google Search on a branded order (that is what hung)');
+ok(/gemini-[\w.-]+ · \d+\.\ds/.test(await p.$eval('#rv-via', e => e.textContent).catch(() => '')), 'the review says which model answered and how fast');
 const gc = bodies[0]?.generationConfig || {};
 ok(gc.thinkingConfig?.thinkingLevel === 'minimal' && gc.seed === 7, 'minimal thinking and a fixed seed: ' + JSON.stringify(gc));
 let t = await sheet();
@@ -74,6 +76,27 @@ await analyse('two boiled eggs and toast', 1000);
 const levels = bodies.slice(n0).map(x => x.generationConfig.thinkingConfig?.thinkingLevel);
 ok(levels.join() === 'minimal,low', 'minimal, then low: ' + levels.join());
 ok(/Check the numbers/.test(await sheet()), 'and the answer arrives');
+await tapEl(p, '.sheet.on [data-act="cancel"]'); await p.waitForTimeout(300);
+
+// ---- 4b. a request refused for its settings (seed, thinking) is asked again plainly
+script = body => ('seed' in body.generationConfig || body.generationConfig.thinkingConfig) ? { status: 400, msg: 'Invalid JSON payload received. Unknown name "seed"' } : null;
+const n1 = bodies.length;
+await analyse('a banana and a coffee', 1000);
+const tried = bodies.slice(n1).map(x => 'seed' in x.generationConfig ? 'seeded' : 'plain');
+ok(tried.join() === 'seeded,plain', 'seeded, then plain, same model: ' + tried.join());
+ok(/Check the numbers/.test(await sheet()), 'and the answer arrives, not an offline estimate');
+await tapEl(p, '.sheet.on [data-act="cancel"]'); await p.waitForTimeout(300);
+
+// ---- 4c. Google really cannot answer: say why, offer another go, no fake estimate
+script = () => ({ status: 503, msg: 'The model is overloaded.' });
+await analyse('chicken and rice', 2500);
+const errTxt = await p.$eval('#fuel-err', e => e.offsetParent ? e.innerText : '');
+ok(/Gemini didn't answer/.test(errTxt) && /server error/i.test(errTxt), 'the reason is shown: ' + errTxt.replace(/\n/g, ' / '));
+ok(!(await p.$('.sheet.on')), 'no offline estimate passed off as the answer');
+script = null;
+const n2 = bodies.length;
+await tapEl(p, '#fuel-retry'); await p.waitForTimeout(1000);
+ok(bodies.length > n2 && /Check the numbers/.test(await sheet()), 'Try again asks again and this time it answers');
 await tapEl(p, '.sheet.on [data-act="cancel"]'); await p.waitForTimeout(300);
 
 // ---- 5. a request that hangs gives up instead of spinning forever
