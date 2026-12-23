@@ -333,6 +333,8 @@ canvas{ display:block; }
   -webkit-backdrop-filter:var(--tb-blur, none); backdrop-filter:var(--tb-blur, none);
 }
 .tabbar[style*="none"]{ display:none; }
+/* While typing, the tab bar would sit on the keyboard and cover the field (see ui.js). */
+:root[data-typing] .tabbar{ visibility:hidden; pointer-events:none; }
 .tab{
   position:relative;
   flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;

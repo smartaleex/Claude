@@ -6,28 +6,80 @@
    maths. The review sheet lets you change an amount and every number
    follows. Panels read off photos are saved to your foods, and so is
    anything you tick "save", so next time it is exact.
+
+   Consistency: what you log is remembered. The same words again come
+   back instantly with the numbers you kept (no AI call), and a part
+   you have logged before ("small chips") is sent with the values you
+   kept, so it does not drift from one day to the next.
    ============================================================ */
 
 import { ask, searchAllowed } from '../core/ai.js';
 import { esc, num, openSheet, closeSheet, bindActions, toast, haptic } from '../core/ui.js';
-import { mealPrompt, knownFor, resolveItems, legacyItems } from '../core/food-ai.js';
-import { panelToFood, SOURCE_TEXT } from '../core/foodlib.js';
+import { mealPrompt, knownFor, resolveItems, legacyItems, mealKey } from '../core/food-ai.js';
+import { panelToFood, SOURCE_TEXT, matchFoods, norm, per100From } from '../core/foodlib.js';
 import { looksBranded, offlineMatch } from '../data/foods.js';
-import { foods, saveFood, learnFrom, foodById, fullName, bumpUse } from './fuel-foods.js';
+import { foodlib, foods, saveFood, learnFrom, foodById, fullName, bumpUse } from './fuel-foods.js';
 
-/** Ask, resolve, and save any nutrition panels. */
-export async function analyseMeal({ desc, photos, meal }){
+/* ---------------- memory of what was logged ----------------
+   Kept in the foodlib store (so it is in backups): meals[key] is the
+   last thing logged for those words, seen[] the parts with the
+   per-100 values that were kept. Both are capped, oldest out. */
+const MAX_MEALS = 150, MAX_SEEN = 300;
+const memo = () => foodlib.get() || {};
+const seen = () => memo().seen || [];
+
+export function rememberedMeal(desc){
+  const k = mealKey(desc);
+  const hit = k && memo().meals?.[k];
+  return hit?.items?.length ? hit : null;
+}
+
+/** Called with what was actually logged (after any edits in the review). */
+export function rememberMeal(desc, logged){
+  const k = mealKey(desc);
+  if (!k || !logged.length) return;
+  const now = Date.now();
+  foodlib.update(s => {
+    s.meals = s.meals || {};
+    s.meals[k] = { at: now, items: logged };
+    const keys = Object.keys(s.meals);
+    if (keys.length > MAX_MEALS) keys.sort((a, b) => s.meals[a].at - s.meals[b].at)
+      .slice(0, keys.length - MAX_MEALS).forEach(x => { delete s.meals[x]; });
+    s.seen = s.seen || [];
+    for (const it of logged){
+      if (!it.amount || !it.per100 || it.libId) continue;          // your own foods already hold theirs
+      const id = 'mem:' + norm(it.name).replace(/\s+/g, '-').slice(0, 40);
+      const entry = { id, name: it.name, brand: it.brand || null, unit: it.unit || 'g', per100: it.per100, source: 'memory', at: now };
+      const i = s.seen.findIndex(f => f.id === id);
+      if (i >= 0) s.seen[i] = entry; else s.seen.push(entry);
+    }
+    if (s.seen.length > MAX_SEEN) s.seen = s.seen.sort((a, b) => b.at - a.at).slice(0, MAX_SEEN);
+  });
+}
+
+/** Ask, resolve, and save any nutrition panels. fresh: skip the remembered answer. */
+export async function analyseMeal({ desc, photos, meal, fresh = false }){
+  // Same words as before, no photo: the numbers you kept, at once.
+  const prior = !photos.length && !fresh ? rememberedMeal(desc) : null;
+  if (prior) return {
+    items: prior.items.map(it => ({ ...it, source: it.source === 'edited' || it.libId ? it.source : 'memory' })),
+    saved: [], sources: [], label: 'Logged before', aiError: null, cached: true, at: prior.at, desc,
+  };
+
   const known = knownFor(foods(), desc);
+  const before = desc ? matchFoods(seen(), desc, { limit: 8, min: 0.75 }).filter(f => !known.some(k => norm(k.name) === norm(f.name))) : [];
   // Search only where the key can use it (free Gemini 3 keys cannot): the prompt then leans on references.
   const search = (looksBranded(desc) || photos.length > 0) && searchAllowed();
   const res = await ask({
-    prompt: mealPrompt({ desc, meal, hasPhoto: photos.length > 0, known, search }),
-    images: photos, maxTokens: 2200, search,
+    prompt: mealPrompt({ desc, meal, hasPhoto: photos.length > 0, known, before, search }),
+    images: photos, maxTokens: 1800, search,
+    // Recall, not reasoning: minimal thinking answers in seconds. Photos keep a little more.
+    think: photos.length ? 'low' : 'minimal', seed: 7, timeoutMs: photos.length ? 75000 : 45000,
     offline: () => { const m = offlineMatch(desc); return m ? { items: m } : null; },
   });
   const data = res.data || {};
-  const modern = (data.items || []).some(it => it && it.per100);
-  const items = res.tier === 3 || !modern ? legacyItems(data.items) : resolveItems(data, foods());
+  const modern = (data.items || []).some(it => it && (it.per100 || it.per_serve));
+  const items = res.tier === 3 || !modern ? legacyItems(data.items) : resolveItems(data, [...foods(), ...before]);
   if (!items.length) throw new Error('No items came back.');
 
   const saved = [];
@@ -42,19 +94,21 @@ export async function analyseMeal({ desc, photos, meal }){
     if (hit){ it.libId = hit.id; it.savedNow = true; }
   }
   const label = res.tier === 3 ? 'Offline estimate' : photos.length ? 'Photo' : 'Description';
-  return { items, saved, sources: res.sources || [], label, aiError: res.error || null };
+  // Only an AI answer from words alone is worth remembering against those words.
+  return { items, saved, sources: res.sources || [], label, aiError: res.error || null, desc: photos.length || res.tier === 3 ? '' : desc };
 }
 
-const BADGE = { library: 'good', label: 'good', barcode: 'good', web: 'accent', reference: 'neutral', edited: 'good' };
+const BADGE = { library: 'good', label: 'good', barcode: 'good', web: 'accent', reference: 'neutral', edited: 'good', memory: 'good' };
 const host = u => { try{ return new URL(u).hostname.replace(/^www\./, ''); }catch{ return ''; } };
 
-/** The check-the-numbers sheet. onLog(entries) logs; the sheet handles saving to your foods. */
-export function openReview(r, meal, onLog){
+/** The check-the-numbers sheet. onLog(entries) logs; the sheet handles saving to your foods.
+    onFresh() asks the AI again, offered when the numbers are remembered ones. */
+export function openReview(r, meal, onLog, onFresh = null){
   const items = r.items.map(it => ({ ...it, base: { kcal: it.kcal, p: it.p, c: it.c, f: it.f, amount: it.amount } }));
   const webs = [...new Set(r.sources.map(s => s.title || host(s.uri)).filter(Boolean))].slice(0, 3);
   openSheet(`
     <h2>Check the numbers</h2>
-    <p class="sub">Change an amount and the rest follows. ${r.saved.length
+    <p class="sub">${r.cached ? 'Same as you logged last time. ' : ''}Change an amount and the rest follows. ${r.saved.length
       ? `<br><b style="color:var(--good)">Saved to your foods:</b> ${r.saved.map(f => esc(fullName(f))).join(', ')}.` : ''}</p>
     ${r.aiError ? `<div class="tiny" style="color:var(--warn);margin:-6px 0 12px">The AI did not answer (${esc(r.aiError.replace(/^\w+: /, ''))}), so this is the offline estimate.</div>` : ''}
     ${items.map((it, i) => {
@@ -85,6 +139,7 @@ export function openReview(r, meal, onLog){
     }).join('')}
     ${webs.length ? `<div class="tiny muted" style="margin:2px 0 12px">Looked up: ${webs.map(esc).join(', ')}</div>` : ''}
     <button class="btn btn-primary block" data-act="save">Log ${items.length > 1 ? items.length + ' items' : 'it'}</button>
+    ${r.cached && onFresh ? `<button class="btn btn-ghost block" data-act="fresh">Work it out again</button>` : ''}
     <button class="btn btn-ghost block" data-act="cancel">Discard</button>`);
 
   const sheet = document.querySelector('.sheet');
@@ -103,9 +158,14 @@ export function openReview(r, meal, onLog){
 
   bindActions(sheet, {
     save: () => {
+      const kept = [];
       const entries = items.map((it, i) => {
         const m = { kcal: val(`rv-k-${i}`), p: val(`rv-p-${i}`), c: val(`rv-c-${i}`), f: val(`rv-f-${i}`) };
         const amount = it.amount ? val(`rv-a-${i}`) : 0;
+        // What gets remembered for next time: the numbers as logged, per-100 rebuilt if they were changed.
+        const per100 = amount && (touched.has(i) || !it.per100) ? per100From(m, amount) : it.per100;
+        const { base, savedNow, ...rest } = it;   // eslint-disable-line no-unused-vars
+        kept.push({ ...rest, ...m, amount, per100, source: touched.has(i) ? 'edited' : it.source });
         if (it.libId && foodById(it.libId)) bumpUse(it.libId);
         if (amount && sheet.querySelector(`#rv-s-${i}`)?.checked){
           const inLib = it.libId && foodById(it.libId);
@@ -116,9 +176,11 @@ export function openReview(r, meal, onLog){
         return { name: amount ? `${name} (${num(amount)}${it.unit})` : name, ...m,
           source: SOURCE_TEXT[it.source] || r.label, reasoning: it.reasoning || '' };
       });
+      if (r.desc) rememberMeal(r.desc, kept);
       onLog(entries, meal);
       closeSheet(); haptic(); toast('Logged ✓');
     },
+    fresh: () => { closeSheet(); onFresh?.(); },
     cancel: closeSheet,
   });
 }

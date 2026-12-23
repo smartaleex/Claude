@@ -528,7 +528,7 @@ function logItems(items, source, meal = mealSel === 'Auto' ? autoMeal() : mealSe
   if (items.length) earn('food');
 }
 
-async function analyse(){
+async function analyse(fresh = false){
   const text = clean(document.getElementById('fuel-desc')?.value || desc);
   const err = document.getElementById('fuel-err');
   const btn = document.getElementById('analyse-btn');
@@ -542,12 +542,12 @@ async function analyse(){
   btn.innerHTML = `<span class="spin"></span> Working it out…`;
   const meal = mealSel === 'Auto' ? autoMeal() : mealSel;
   try{
-    const r = await analyseMeal({ desc: text, photos, meal });
+    const r = await analyseMeal({ desc: text, photos, meal, fresh });
     openReview(r, meal, (entries, m) => {
       logItems(entries, r.label, m);
       photos = []; desc = ''; adding = false;
       render();
-    });
+    }, () => analyse(true));
   }catch(e){
     err.textContent = `Couldn't work that out: ${e.message} Nothing was logged.`;
     err.style.display = 'block';
@@ -796,7 +796,7 @@ function bind(){
     scan: openScanner,
     foods: () => openLibrary(),
     foodopen: d => openFood(d.id, desc),
-    analyse,
+    analyse: () => analyse(),
     suggest,
     toggle: d => {
       const el = document.getElementById('d-' + d.id);

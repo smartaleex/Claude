@@ -343,8 +343,13 @@ export function scrollToTop(){ const sc = scroller(); if (sc) sc.scrollTop = 0; 
    typing, so the sheet jumped about and the timer dock flickered away.
 
    So the rules are: the keyboard is up only while a text field has focus;
-   nothing is ever hidden because of it; the page is put back once, after
-   focus has left and the keyboard has finished going away. */
+   the page is put back once, after focus has left and the keyboard has
+   finished going away.
+
+   The one thing hidden while typing is the tab bar (data-typing on the
+   root). iOS keeps it sitting on top of the keyboard, where it covered
+   the field being typed in. It goes on focus and comes back after focus
+   has left, on the same timers, so it cannot flicker mid-sentence. */
 export function keyboardInset(innerH, vvH, vvTop){
   return Math.max(0, Math.round(innerH - vvH - vvTop));
 }
@@ -406,6 +411,7 @@ function watchKeyboard(){
     if (!isTyping(e.target)) return;
     if (!wasTyping) y0 = scroller()?.scrollTop || 0;
     wasTyping = true;
+    root.dataset.typing = '1';
     soon();
     // If the sheet is taller than the space left, bring the field into view once, without animation.
     if (e.target.closest?.('.sheet')) setTimeout(() => {
@@ -417,11 +423,12 @@ function watchKeyboard(){
     // Focus often hops straight to another field; only act if it does not.
     clearTimeout(backT);
     // Opening or closing a sheet that never raised the keyboard must not touch the scroll position.
-    if (!wasTyping) { setKb(0); return; }
+    if (!wasTyping) { setKb(0); delete root.dataset.typing; return; }
     backT = setTimeout(() => {
       if (isTyping(document.activeElement)) return;
       wasTyping = false;
       setKb(0);
+      delete root.dataset.typing;
       // Let the keyboard finish leaving, then undo the browser's reveal-scroll, once.
       setTimeout(() => {
         if (isTyping(document.activeElement)) return;

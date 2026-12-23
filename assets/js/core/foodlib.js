@@ -171,5 +171,5 @@ export function panelToFood(panel){
 
 export const SOURCE_TEXT = {
   library: 'Your foods', label: 'Label', barcode: 'Barcode', web: 'Web search',
-  reference: 'Reference values', manual: 'Entered', edited: 'Corrected',
+  reference: 'Reference values', manual: 'Entered', edited: 'Corrected', memory: 'Logged before',
 };

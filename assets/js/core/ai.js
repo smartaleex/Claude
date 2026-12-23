@@ -86,8 +86,11 @@ export async function liveModels(key, { force = false } = {}){
   const s = settings.get() || {};
   if (!force && s.models?.length && Date.now() - (s.modelsAt || 0) < LIST_TTL) return s.models;
   try{
+    // A slow list must not hold up the question itself: the cached or built-in list will do.
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const t = ctl ? setTimeout(() => ctl.abort(), 6000) : 0;
     const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000',
-      { headers:{ 'x-goog-api-key': key } });
+      { headers:{ 'x-goog-api-key': key }, signal: ctl?.signal }).finally(() => clearTimeout(t));
     const data = await res.json().catch(() => null);
     const names = (data?.models || [])
       .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
@@ -189,24 +192,30 @@ const AUTH_MODES = ['header', 'query', 'bearer'];
    and return nothing, or half a JSON object. So: keep thinking low, and give it room
    on top of the answer's own budget. Gemini 3 also asks for its default temperature;
    lower values can make it loop. */
-export function thinkingFor(model){
+/* level: 'minimal' for lookups that need recall, not reasoning (food); it answers in a
+   few seconds where 'low' can take fifteen. Not every Gemini 3 model takes 'minimal';
+   one that refuses it is asked again at 'low' (see callModel). */
+export function thinkingFor(model, level = 'low'){
   if (/^gemini-2\.5-flash-lite/.test(model)) return null;                 // off by default
   if (/^gemini-2\.5/.test(model)) return { thinkingBudget: 0 };
   if (/^gemini-2\.0|^gemini-1/.test(model)) return null;
-  return { thinkingLevel: 'low' };                                        // Gemini 3 and the -latest aliases
+  return { thinkingLevel: level === 'minimal' ? 'minimal' : 'low' };      // Gemini 3 and the -latest aliases
 }
-export function generationConfig({ model, maxTokens, search, thinking = true }){
-  const think = thinking ? thinkingFor(model) : null;
+const HEADROOM = { minimal: 1024, low: 3072 };
+export function generationConfig({ model, maxTokens, search, thinking = true, level = 'low', seed = null }){
+  const think = thinking ? thinkingFor(model, level) : null;
   const legacy = /^gemini-(1|2)\./.test(model);
   return {
-    maxOutputTokens: maxTokens + (think?.thinkingLevel ? 3072 : 0),
+    maxOutputTokens: maxTokens + (think?.thinkingLevel ? HEADROOM[think.thinkingLevel] : 0),
     ...(legacy ? { temperature: 0.4 } : {}),
+    // A fixed seed makes the same question come back with the same answer (Google: best effort).
+    ...(seed != null ? { seed } : {}),
     ...(think ? { thinkingConfig: think } : {}),
     ...(search ? {} : { responseMimeType:'application/json' }),
   };
 }
 
-function geminiRequest({ parts, maxTokens, model, key, mode, search, thinking = true }){
+function geminiRequest({ parts, maxTokens, model, key, mode, search, thinking = true, level, seed, signal }){
   const base = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   const headers = { 'Content-Type':'application/json' };
   let url = base;
@@ -216,10 +225,11 @@ function geminiRequest({ parts, maxTokens, model, key, mode, search, thinking = 
   return fetch(url, {
     method:'POST',
     headers,
+    signal,
     body: JSON.stringify({
       contents:[{ parts }],
       ...(search ? { tools:[{ google_search:{} }] } : {}),
-      generationConfig: generationConfig({ model, maxTokens, search, thinking }),
+      generationConfig: generationConfig({ model, maxTokens, search, thinking, level, seed }),
     }),
   });
 }
@@ -245,19 +255,25 @@ function geminiError(status, data){
 
 /** One model, cycling auth styles only when the key itself was refused. Throws with .status. */
 let lastSources = [];
-async function callModel({ parts, maxTokens, key, model, search = false }){
+/* A request that hangs would leave "Working it out…" spinning for good, so each one
+   has a limit. Running out is treated like a server error: the next model gets a go. */
+const TOO_SLOW = 'Google took too long to answer.';
+async function callModel({ parts, maxTokens, key, model, search = false, level = 'low', seed = null, timeoutMs = 30000 }){
   let firstErr = null, thinking = true;
 
   for (let i = 0; i < AUTH_MODES.length; i++){
     const mode = AUTH_MODES[i];
     let res, data;
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => ctl.abort(), Math.max(1000, timeoutMs)) : 0;
     try{
-      res = await geminiRequest({ parts, maxTokens, model, key, mode, search, thinking });
+      res = await geminiRequest({ parts, maxTokens, model, key, mode, search, thinking, level, seed, signal: ctl?.signal });
       data = await res.json().catch(() => null);
-    }catch{
-      const e = new Error('Could not reach Google. Check your connection.');
-      e.status = 0; throw e;
-    }
+    }catch(err){
+      const slow = ctl?.signal.aborted || err?.name === 'AbortError';
+      const e = new Error(slow ? TOO_SLOW : 'Could not reach Google. Check your connection.');
+      e.status = slow ? 504 : 0; throw e;
+    }finally{ clearTimeout(timer); }
 
     if (res.ok && !data?.error){
       const cand = data?.candidates?.[0];
@@ -274,8 +290,11 @@ async function callModel({ parts, maxTokens, key, model, search = false }){
     }
 
     const msg = data?.error?.message || '';
-    // A model that does not take this thinking setting: ask again without it, same auth.
-    if (res.status === 400 && thinking && /thinking/i.test(msg)){ thinking = false; i--; continue; }
+    // A model that does not take this thinking setting: try 'low', then none, same auth.
+    if (res.status === 400 && thinking && /thinking/i.test(msg)){
+      if (level === 'minimal') level = 'low'; else thinking = false;
+      i--; continue;
+    }
     const err = geminiError(res.status, data);
     if (!err.keyProblem) throw err;
     firstErr = firstErr || err;   // the first refusal is the meaningful one
@@ -289,9 +308,10 @@ async function callModel({ parts, maxTokens, key, model, search = false }){
    without it, and the key is remembered as search-less for a week, so later
    requests go straight to the plain version instead of failing first. */
 const SEARCH_RETRY = 7 * 864e5;
+const PER_CALL = 30000;
 export const searchAllowed = () => Date.now() - (settings.get()?.noSearchAt || 0) > SEARCH_RETRY;
 
-async function callGemini({ prompt, images, maxTokens, key, search = false }){
+async function callGemini({ prompt, images, maxTokens, key, search = false, level = 'low', seed = null, until = Infinity }){
   const parts = [
     ...(images||[]).map(im => ({ inline_data:{ mime_type:im.media, data:im.b64 } })),
     { text: prompt },
@@ -299,14 +319,18 @@ async function callGemini({ prompt, images, maxTokens, key, search = false }){
   await liveModels(key);
   if (search && !searchAllowed()) search = false;
   let lastErr = null, quota = null, sawMissing = false;
+  // Each request gets what is left of the overall limit, at most PER_CALL.
+  const left = () => Math.min(PER_CALL, until - Date.now());
 
   for (const model of modelOrder()){
+    if (left() < 1500){ lastErr = lastErr || Object.assign(new Error(TOO_SLOW), { status: 504 }); break; }
+    const opts = { parts, maxTokens, key, model, level, seed };
     try{
       let out;
-      try{ out = await callModel({ parts, maxTokens, key, model, search }); }
+      try{ out = await callModel({ ...opts, search, timeoutMs: left() }); }
       catch(e){
-        if (!search || e.keyProblem || e.status === 0 || e.status === 200) throw e;
-        out = await callModel({ parts, maxTokens, key, model, search:false });
+        if (!search || e.keyProblem || e.status === 0 || e.status === 200 || e.status === 504) throw e;
+        out = await callModel({ ...opts, search:false, timeoutMs: left() });
         // The plain request worked, so it was the search that was refused.
         settings.update(x => { x.noSearchAt = Date.now(); });
         search = false;
@@ -376,12 +400,17 @@ export async function testKey(key){
    ask({ prompt, images, offline, maxTokens })
      offline: () => value   required fallback, runs when no tier works
      search: true            let Gemini look things up with Google Search
+     think: 'minimal'        Gemini 3 thinks as little as it can: fast, for lookups
+     seed: n                 same question, same answer (as far as Google allows)
+     timeoutMs               give up on the AI after this long and use offline
    Returns { data, source, tier, error, sources }
 */
-export async function ask({ prompt, images = [], offline = null, maxTokens = 1200, search = false }){
+export async function ask({ prompt, images = [], offline = null, maxTokens = 1200, search = false,
+                            think = 'low', seed = null, timeoutMs = 75000 }){
   await initAI();
   const s = settings.get();
   const errors = [];
+  const until = Date.now() + timeoutMs;
 
   if (s.aiEnabled){
     // Tier 1
@@ -399,7 +428,7 @@ export async function ask({ prompt, images = [], offline = null, maxTokens = 120
       for (let attempt = 0; attempt < 2; attempt++){
         try{
           lastSources = [];
-          const { text, cut } = await callGemini({ prompt, images, maxTokens:budget, key:s.geminiKey, search });
+          const { text, cut } = await callGemini({ prompt, images, maxTokens:budget, key:s.geminiKey, search, level:think, seed, until });
           bumpCount();
           let data;
           try{ data = extractJSON(text); }
@@ -408,7 +437,7 @@ export async function ask({ prompt, images = [], offline = null, maxTokens = 120
         }catch(e){
           const st = e.status;
           // A reply cut short or unreadable gets one more go with twice the room.
-          if (attempt === 0 && !e.keyProblem && st !== 0 && st !== 429 && !(st >= 400 && st < 500)){
+          if (attempt === 0 && !e.keyProblem && st !== 0 && st !== 429 && st !== 504 && !(st >= 400 && st < 500) && until - Date.now() > 8000){
             budget = Math.min(8192, budget * 2);
             await new Promise(r => setTimeout(r, 600));
             continue;
